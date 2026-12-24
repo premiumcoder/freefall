@@ -2,12 +2,50 @@
 
 A new native Tk launcher for the **original** Freefall Windows Rust client and Python brain. The original Freefall license, safety gate, privacy controls, owner handshake, protocol and command implementation remain unchanged. This preview is an additional interface, not a replacement AI engine. The optional separate LINN Beta MSI recipe below installs the launcher with the native Freefall runtime.
 
+## Voice control on Windows
+
+**Voice control → Windows Speech → Enable F8** opts in for this session.
+Hold F8, wait for Listening, say **Open calculator**, then release. One
+recognized command runs immediately. Press Esc while listening or recognizing
+to cancel. Say **stop listening** or click **F8 on · Disable** to release the
+shortcut. Windows Speech uses the installed English System.Speech recognizer
+through a fixed local Windows PowerShell program and an in-memory audio pipe.
+If it is missing, install English Speech in Windows language settings or
+choose another service. No administrator access or policy changes are needed
+for this app. Dictate text still provides a separate editable transcript.
+
+| Where to speak | Supported commands |
+| --- | --- |
+| Any regular desktop window | Open calculator, open Notepad, volume up, volume down |
+| Browser or Notepad | Scroll down, scroll up, zoom in, zoom out |
+| Chrome, Edge, Firefox, Brave, Opera or Vivaldi | Next tab, previous tab, new tab, go back, go forward, find |
+| Voice control | Cancel, stop listening |
+
+Keep the same window active and the mouse over the document for scroll.
+The active window is checked at the start and immediately before dispatch.
+Input goes to the foreground, independently of the text task's App selector.
+These short commands are **real even with the demo text profile**. They use a
+separate opt-in, exact phrase list, Freefall's instant grammar for navigation,
+and fixed Windows input events or two fixed Windows system applications.
+They do not use the background planner, capture the screen, execute arbitrary
+text, perform clicks or send messages. Speech recognition can mishear you.
+A sent shortcut is not confirmation that the application handled it.
+The maximum hold is 8 seconds. An expired, unrecognized or unsupported
+request is discarded. Changing model or quitting disarms F8.
+
+For Burmese choose **Local Whisper** with your own multilingual server on
+127.0.0.1:8178, or explicitly enable hosted OpenAI transcription with your
+key. Release automatically sends each clip to that chosen speech service.
+Cloud audio may incur charges. Cancelling cannot recall audio already sent.
+No recording is written to disk by the app. Only the fixed command name is
+added to Details. Example commands include အောက်ကိုဆွဲပေးပါ, ချဲ့ပေးပါ and နောက် tab.
+
 ## Windows command window
 
 Inspired by the Freefall menu bar popover and command box on macOS.
 Open **LINN AI Assistant Beta** once, then use **Ctrl + Alt + Space** or
 the notification icon to bring the task field forward. A right click opens
-the menu. Only the shortcut itself is registered. It never starts recording
+the menu. The window shortcut never starts recording
 or submits a task. **Hide** or Esc when idle sends the window to the tray.
 If the tray is unavailable the button minimizes instead. A shortcut conflict
 is shown in the footer. Close the window with X to quit.
@@ -21,7 +59,7 @@ Activity holds the last 20 results in memory. Exit 0 does not guarantee
 completion. **Details** shows diagnostic output which can include task data.
 **Clear** empties both lists. No session log is written by the GUI.
 
-Opening Voice input checks whether the local speech port accepts a TCP
+Opening Dictate text checks whether the local speech port accepts a TCP
 connection. Verify that the listener is your own trusted server. Use **Recheck**
 after starting it. Hosted setup checks key presence and format locally.
 Neither check verifies recognition quality or provider access.
@@ -125,9 +163,9 @@ Full native Windows build, GUI rendering, provider connectivity and real input s
 send screen captures or use any paid API.
 
 
-## Myanmar voice input (manual push-to-talk preview)
+## Dictate text (manual review)
 
-The task field now has **Voice input**. This dialog uses Freefall's own
+The task field now has **Dictate text**. This dialog uses Freefall's own
 `audio.sources.mic_chunks`, `audio.utterance` and speech-to-text adapters.
 It is separate from the brain's Live mode. No wake word, always-listening,
 audio playback, or speech-to-execution is enabled.
@@ -164,7 +202,7 @@ Select **Myanmar (မြန်မာ)** to pass language code `my` to either ada
 or choose English / auto detect. The model determines recognition quality;
 Burmese accuracy has not been measured in this preview.
 
-1. Select Voice input, choose service and language, then **Start recording**
+1. Select Dictate text, choose service and language, then **Start recording**
    and approve the microphone prompt.
 2. Press **Stop** or wait for the 15-second limit. Nothing is transmitted
    while recording. Near-silent, invalid or too-short clips are rejected
@@ -184,7 +222,7 @@ frames during a later task; follow the existing disclosure and use test data.
 Run the offline tests from `clients/windows` after installing the fork:
 
 ```powershell
-py -3 -m unittest test_desktop_gui.py test_brain_settings.py test_voice_input.py -v
+py -3 -m unittest test_desktop_gui.py test_brain_settings.py test_voice_input.py test_voice_control.py -v
 ```
 
 Tests exercise the microphone generator lifecycle with in-memory chunks,
@@ -196,7 +234,7 @@ recognition accuracy, hosted request credentials, visible Windows GUI and
 Windows native installer still need testing.
 
 
-## LINN AI Assistant Beta 0.3.0 — Windows x64 installer
+## LINN AI Assistant Beta 0.4.0 — Windows x64 installer
 
 This is a separate **opt-in** installer recipe, not an upstream Freefall
 release or a signed production build. It retains the upstream build's pinned
@@ -226,15 +264,15 @@ Build from the fork on a Windows x64 developer machine (full official x64 CPytho
 Rust and .NET build prerequisites from the original Windows README):
 
 ```powershell
-pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.3.0 -LinnBeta
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.4.0 -LinnBeta
 ```
 
 Expected output after a successful build:
-`clients/windows/packaging/out/LINN-AI-Assistant-0.3.0-x64.msi`.
+`clients/windows/packaging/out/LINN-AI-Assistant-0.4.0-x64.msi`.
 On a **disposable clean Windows runner only**, validate with:
 
 ```powershell
-pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.3.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.3.0-x64.msi
+pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.4.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.4.0-x64.msi
 ```
 
 The check installs the MSI, verifies Apps & features, Start menu target,

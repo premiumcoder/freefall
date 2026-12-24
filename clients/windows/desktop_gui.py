@@ -21,6 +21,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 from voice_dialog import VoiceDialog
+from talk_panel import TalkPanel
 from brain_settings import (BrainConnection, LOCAL_PROVIDERS, ModelProfile, PROVIDER_KEYS,
                             brain_environment, managed_brain, validate_profile)
 
@@ -214,7 +215,7 @@ class Desktop(tk.Tk):
         self.target = tk.StringVar(value="notepad")
         self.task = tk.StringVar()
         installed = packaged_client() is not None
-        self.status = tk.StringVar(value="Offline demo ready. Try a sample and press Enter." if installed
+        self.status = tk.StringVar(value="Voice control → Enable F8. Text tasks start in offline demo." if installed
                                    else "Select Client to locate Freefall, then check the connection.")
         self.profile: ModelProfile | None = ModelProfile("fake", "demo") if installed else None
         self.voice_dialog: VoiceDialog | None = None
@@ -226,6 +227,7 @@ class Desktop(tk.Tk):
         self.preview: TaskSpec | None = None
         self.active_spec: TaskSpec | None = None
         self.process: subprocess.Popen | None = None
+        self.talk = TalkPanel(self)
         self._layout()
         self.shell = WindowsShell(self.events, self.winfo_id(), interactive=interactive)
         self._shell_status()
@@ -233,7 +235,7 @@ class Desktop(tk.Tk):
         for field in (self.client_path, self.target, self.task):
             field.trace_add("write", self._invalidate_preview)
         self._busy(False)
-        self.after(100, self._poll)
+        self.after(35, self._poll)
         self.protocol("WM_DELETE_WINDOW", self._close)
         self._append("Ready. Fixture mode uses a test image. Review a private dry-run before one app-scoped live task.")
 
@@ -278,8 +280,9 @@ class Desktop(tk.Tk):
         self._label(box, "ဘာလုပ်ပေးရမလဲ", 13, TEXT, PANEL, True).grid(row=0, column=0, sticky="w")
         self.task_entry = self._entry(box, self.task, width=14)
         self.task_entry.grid(row=1, column=0, sticky="ew", ipady=10, pady=8)
-        self.voice_button = self._button(box, "Voice input", self._voice)
-        self.voice_button.grid(row=1, column=1, sticky="ns", pady=8, padx=(7, 0))
+        self.talk_button = self._button(box, "Voice control", self.talk.toggle)
+        self.talk_button.configure(bg="#116558")
+        self.talk_button.grid(row=1, column=1, sticky="ns", pady=8, padx=(7, 0))
         self.task_entry.bind("<Return>", self._enter)
         self.task_entry.focus_set()
         quick = tk.Frame(box, bg=PANEL)
@@ -288,6 +291,9 @@ class Desktop(tk.Tk):
             sample = self._button(quick, title, lambda c=command: self._sample(c))
             sample.configure(bg=PANEL, fg="#9cd9fb", padx=6, pady=3, font=("Segoe UI", 10))
             sample.pack(side="left", padx=(0, 5))
+        self.voice_button = self._button(quick, "Dictate text", self._voice)
+        self.voice_button.configure(pady=3, font=("Segoe UI", 9))
+        self.voice_button.pack(side="right")
         target = tk.Frame(box, bg=PANEL)
         target.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 6))
         self._label(target, "App", 10, MUTED).pack(side="left", padx=(0, 8))
@@ -346,7 +352,8 @@ class Desktop(tk.Tk):
         self._button(footer, "About", self._about).pack(side="right")
         self.menu = tk.Menu(self, tearoff=False)
         self.menu.add_command(label="Show LINN Assistant", command=self._show)
-        self.menu.add_command(label="Voice input", command=self._voice)
+        self.menu.add_command(label="Toggle F8 voice control", command=self.talk.toggle)
+        self.menu.add_command(label="Dictate text", command=self._voice)
         self.menu.add_command(label="Model settings", command=self._settings)
         self.menu.add_separator()
         self.menu.add_command(label="Quit", command=self._close)
@@ -404,6 +411,7 @@ class Desktop(tk.Tk):
 
     def destroy(self):
         if hasattr(self, "shell"):
+            self.talk.disable()
             self.shell.close()
         super().destroy()
 
@@ -435,17 +443,17 @@ class Desktop(tk.Tk):
 
     def _about(self) -> None:
         messagebox.showinfo("About LINN AI Assistant",
-                            "LINN AI Assistant — Windows Beta 0.3.0\n"
+                            "LINN AI Assistant — Windows Beta 0.4.0\n"
                             "Based on Freefall (MIT license).\n\n"
                             "Start with Check connection, then Fixture preview. "
                             "Select a screenshot-capable model for real dry-runs. "
                             "Background requires an exact reviewed task and new approval.\n\n"
-                            "The MSI includes microphone support. Choose a transcription service for voice. "
+                            "Use Voice control to enable F8 for immediate commands. Dictate text only fills the task box. "
                             "See the installed Desktop GUI setup guide for details.",
                             parent=self)
 
     def _voice(self) -> None:
-        if self.running or self.voice_dialog is not None:
+        if self.running or self.voice_dialog is not None or self.talk.active or self.talk.dialog:
             return
         if sys.platform != "win32":
             messagebox.showerror("Windows required", "Voice input is part of the Windows preview.")
@@ -453,7 +461,7 @@ class Desktop(tk.Tk):
         self.voice_dialog = VoiceDialog(self)
 
     def _settings(self) -> None:
-        if self.running or self.voice_dialog is not None:
+        if self.running or self.voice_dialog is not None or self.talk.active or self.talk.dialog:
             return
         dialog = tk.Toplevel(self)
         dialog.title("AI model settings")
@@ -513,6 +521,8 @@ class Desktop(tk.Tk):
             except ValueError as exc:
                 messagebox.showerror("Invalid profile", str(exc), parent=dialog)
                 return
+            if self.talk.choice:
+                self.talk.disable()
             self.profile = profile
             self.profile_revision += 1
             self._invalidate_preview()
@@ -567,12 +577,12 @@ class Desktop(tk.Tk):
         self.hint.configure(text=("Follow the console for real tasks. Press Esc twice to stop Freefall."
                                   if running else "Enter previews a test image. Choose a real model for live control."
                                   if demo else "Enter previews the selected app. Background requires fresh approval."))
-        for button in (self.client_button, self.hide_button, self.check_button, self.fixture_button, self.private_button, self.settings_button, self.voice_button):
+        for button in (self.talk_button, self.client_button, self.hide_button, self.check_button, self.fixture_button, self.private_button, self.settings_button, self.voice_button):
             button.configure(state="disabled" if running else "normal")
         self.live_button.configure(state="normal" if self.preview is not None and not running and not (self.profile and self.profile.vendor == "fake") else "disabled")
 
     def _start(self, kind: str) -> None:
-        if self.running or self.voice_dialog is not None:
+        if self.running or self.voice_dialog is not None or self.talk.active or self.talk.dialog:
             return
         if sys.platform != "win32":
             messagebox.showerror("Windows required", "The native Freefall Windows client requires Windows.")
@@ -670,7 +680,9 @@ class Desktop(tk.Tk):
         try:
             while True:
                 kind, value = self.events.get_nowait()
-                if kind == "shell":
+                if kind.startswith("talk"):
+                    self.talk.handle(kind, value)
+                elif kind == "shell":
                     self._shell_action(value)
                 elif kind == "line":
                     self._append(value)
@@ -699,9 +711,11 @@ class Desktop(tk.Tk):
                     self._busy(False)
         except queue.Empty:
             pass
-        self.after(100, self._poll)
+        self.after(35, self._poll)
 
     def _close(self) -> None:
+        if self.talk.choice:
+            self.talk.disable()
         if self.voice_dialog is not None:
             self.voice_dialog._close()
         elif self.running:

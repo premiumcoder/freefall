@@ -66,10 +66,12 @@ class WindowsShell:
     """
     MESSAGE = 0x8000 + 33
     KEY = 0x513
+    TALK = 0x514
 
     def __init__(self, events, root_id, *, interactive=True):
         self.events = events
-        self.hwnd = None
+        self.hwnd = self.badge = None
+        self.talk = False
         self.tray = self.hotkey = False
         if sys.platform != "win32" or c.sizeof(c.c_void_p) != 8:
             return
@@ -90,6 +92,9 @@ class WindowsShell:
             icon = _api(u, "LoadIconW", w.HICON, w.HINSTANCE, c.c_void_p)(None, 32512)
         create = _api(u, "CreateWindowExW", w.HWND, w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD,
                       c.c_int, c.c_int, c.c_int, c.c_int, w.HWND, w.HMENU, w.HINSTANCE, c.c_void_p)
+        self._create = create
+        self._user = u
+        self._interactive = interactive
         self._callback = proc(self._dispatch)
         self.hwnd = create(0, "STATIC", "LINN Assistant", 0, 0, 0, 0, 0, None, None, None, None)
         if not self.hwnd:
@@ -101,13 +106,45 @@ class WindowsShell:
             return
         self._data = IconData(c.sizeof(IconData), self.hwnd, 1, 7, self.MESSAGE, icon,
                               "LINN AI Assistant · Open command window")
-        self._interactive = interactive
         if interactive:
             self.tray = bool(self._notify(0, c.byref(self._data)))
             register = _api(u, "RegisterHotKey", w.BOOL, w.HWND, c.c_int, w.UINT, w.UINT)
             self.hotkey = bool(register(self.hwnd, self.KEY, 0x4003, 0x20))  # no-repeat Ctrl Alt Space
 
+    def arm(self):
+        if not self.hwnd or not self._interactive:
+            return False
+        if not self.talk:
+            register = _api(self._user, "RegisterHotKey", w.BOOL, w.HWND, c.c_int, w.UINT, w.UINT)
+            self.talk = bool(register(self.hwnd, self.TALK, 0x4000, 0x77))
+        return self.talk
+
+    def disarm(self):
+        if self.talk:
+            self._unregister(self.hwnd, self.TALK)
+            self.talk = False
+
+    def notice(self, text):
+        """Small non-activating status banner. Never take focus from the target."""
+        if not self.hwnd:
+            return False
+        if not self.badge:
+            width = _api(self._user, "GetSystemMetrics", c.c_int, c.c_int)(0)
+            # NOACTIVATE | TOOLWINDOW | TOPMOST, popup, centered label.
+            self.badge = self._create(0x08000088, "STATIC", "", 0x80800201,
+                                      max(0, (width-510)//2), 12, 510, 50, None, None, None, None)
+        if not self.badge:
+            return False
+        if text:
+            _api(self._user, "SetWindowTextW", w.BOOL, w.HWND, w.LPCWSTR)(self.badge, text)
+        _api(self._user, "ShowWindow", w.BOOL, w.HWND, c.c_int)(self.badge, 4 if text else 0)
+        return True
+
     def _dispatch(self, hwnd, msg, wp, lp):
+        if msg == 0x0312 and wp == self.TALK:
+            if self.talk:
+                self.events.put(("talk_down", None))
+            return 0
         if msg == 0x0312 and wp == self.KEY:  # WM_HOTKEY
             self.events.put(("shell", "show"))
             return 0
@@ -123,6 +160,10 @@ class WindowsShell:
 
     def close(self):
         if self.hwnd:
+            self.disarm()
+            if self.badge:
+                self._destroy(self.badge)
+                self.badge = None
             if self.hotkey:
                 self._unregister(self.hwnd, self.KEY)
             if self.tray:

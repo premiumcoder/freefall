@@ -98,6 +98,17 @@ def self_test(root: Path) -> None:
             send(gui.shell.hwnd, message, wp, lp)
             if gui.events.get_nowait() != ("shell", expected):
                 raise RuntimeError("Native notification dispatch failed")
+        from voice_control import Input, command_for
+        if ctypes.sizeof(Input) != 40 or command_for("အောက်ကိုဆွဲပေးပါ။", "notepad.exe") != "scroll down":
+            raise RuntimeError("F8 command mapping or Win32 INPUT layout failed")
+        if gui.shell.talk or gui.talk.choice or gui.talk.active:
+            raise RuntimeError("F8 must start disabled")
+        gui.talk.toggle()
+        gui.update_idletasks()
+        if not gui.talk.dialog or gui.shell.talk:
+            raise RuntimeError("F8 consent screen failed")
+        gui.talk.dialog.destroy()
+        gui.talk.dialog = None
         gui.withdraw()
         gui._toggle_log()
         gui._toggle_log()

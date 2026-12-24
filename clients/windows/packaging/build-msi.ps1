@@ -281,7 +281,7 @@ if ($LinnBeta) {
   $Gui = Join-Path $Stage "gui"
   New-Item -ItemType Directory -Force -Path $Gui | Out-Null
   $WindowsSource = Join-Path $Root "clients\windows"
-  foreach ($File in @("desktop_gui.py", "windows_shell.py", "brain_settings.py", "voice_input.py", "voice_dialog.py", "DESKTOP_GUI.md")) {
+  foreach ($File in @("desktop_gui.py", "windows_shell.py", "voice_control.py", "talk_panel.py", "brain_settings.py", "voice_input.py", "voice_dialog.py", "DESKTOP_GUI.md")) {
     Copy-Item -LiteralPath (Join-Path $WindowsSource $File) -Destination $Gui
   }
   Copy-Item -LiteralPath (Join-Path $Here "linn_bootstrap.py") -Destination $Gui

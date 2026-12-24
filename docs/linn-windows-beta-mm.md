@@ -1,7 +1,7 @@
 # LINN AI Assistant — Windows Beta အသုံးပြုရန်
 
 Freefall မူရင်း Rust Windows client နှင့် Python brain ကို အခြေခံထားသည့်
-LINN AI Assistant 0.3.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
+LINN AI Assistant 0.4.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
 လုပ်ရန်မလိုပါ။ LINN Beta တွင် သီးခြား Start menu entry နှင့် install
 directory ရှိသည်။
 
@@ -11,7 +11,7 @@ directory ရှိသည်။
 - **Beta 0.2.0** မှစပြီး Python၊ Tcl/Tk၊ Python Launcher နှင့် microphone
   package များကို သီးသန့်တပ်ဆင်ရန် မလိုပါ။ MSI တွင် ကိုယ်ပိုင် Python runtime၊
   Tcl/Tk နှင့် အသံဖမ်းရန် လိုအပ်သည့် library များ ပါဝင်သည်။
-- Beta 0.1.0 သို့မဟုတ် 0.2.0 ကို အသုံးပြုနေပါက app ကို ပိတ်ပြီး 0.3.0 MSI ကို တပ်ဆင်ပါ။
+- Beta 0.1.0၊ 0.2.0 သို့မဟုတ် 0.3.0 ကို အသုံးပြုနေပါက app ကို ပိတ်ပြီး 0.4.0 MSI ကို တပ်ဆင်ပါ။
   0.1.0 အတွက် Python 3.13 x64 နှင့် Tk သီးခြား လိုအပ်သည်။
 
 Internet သို့မဟုတ် API key မလိုဘဲ offline test mode ကို စမ်းနိုင်သည်။
@@ -21,14 +21,14 @@ Internet သို့မဟုတ် API key မလိုဘဲ offline test mod
 
 1. [LINN Windows Beta Actions](https://github.com/premiumcoder/freefall/actions/workflows/linn-windows-beta.yml)
    တွင် `myanmar-windows` branch ၏ **Success** ဖြစ်သည့် run ကိုသာ ရွေးပါ။
-2. Artifacts မှ `LINN-AI-Assistant-0.3.0-Windows-x64` ကို download လုပ်ပြီး
+2. Artifacts မှ `LINN-AI-Assistant-0.4.0-Windows-x64` ကို download လုပ်ပြီး
    ZIP ကို ဖြည်ပါ။ GitHub sign-in လိုအပ်နိုင်သည်။ Artifact သက်တမ်း 14 ရက်။
 3. MSI နှင့်အတူ SHA-256 checksum ဖိုင် ပါဝင်သည်။ PowerShell တွင် MSI ဖိုင်
    ရှိသော folder ကို ဖွင့်ပြီး checksum ကို နှိုင်းစစ်ပါ။
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.3.0-x64.msi
-Get-Content .\LINN-AI-Assistant-0.3.0-x64.msi.sha256
+Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.4.0-x64.msi
+Get-Content .\LINN-AI-Assistant-0.4.0-x64.msi.sha256
 ```
 
 Hash နှစ်ခု မတူပါက install မလုပ်ပါနှင့်။ Beta သည် code signing မပြုလုပ်ရသေးသဖြင့်
@@ -65,13 +65,22 @@ disclosure ကို ဖတ်ပါ။ အဆင်ပြေမှသာ **Run 
 သို့မဟုတ် app ပြောင်းလဲပါက review ထပ်လုပ်ရန်လိုသည်။ Esc နှစ်ကြိမ်နှိပ်၍
 ရပ်နိုင်သည်။ ပုံမှန် non-elevated window ဖြင့် စမ်းသပ်ပါ။
 
-## ၅။ Voice input (optional)
+## ၅။ အသံနဲ့ PC ကို တိုက်ရိုက်ထိန်းရန်
 
-Voice input သည် manual record → transcribe → review → task text အဆင့်များ
-သာဖြစ်သည်။ Wake word၊ အမြဲနားထောင်ခြင်းနှင့် voice မှ အလိုအလျောက် task run
-ခြင်း မပါဝင်ပါ။ အသံဖမ်းရန် Windows microphone permission လိုသည်။ Default local Whisper အသုံးပြုမည်ဆိုပါက
-ကိုယ်ပိုင် multilingual Whisper server ကို `http://127.0.0.1:8178/v1` မှာ သီးသန့်ဖွင့်ထားပြီး **Recheck** နှိပ်ပါ။ Port ပွင့်ခြင်းက model အလုပ်လုပ်သည်ဟု အာမမခံပါ။ OpenAI transcription အတွက် OpenAI API key လိုသည်။ Hosted transcription ရွေးပါက
-audio မပို့မီ recipient ကို စစ်ဆေးပါ။
+1. **Voice control → Windows Speech · English (offline) → Enable F8** ကို နှိပ်ပါ။ Windows English Speech recognizer ရှိရပါမည်။ API key မလိုပါ။
+2. **F8** ကို ဖိထားပါ။ Listening ပေါ်လာရင် **Open Calculator** ဟု ပြောပြီး F8 လွှတ်ပါ။ ၈ စက္ကန့်အတွင်း ပြောပါ။ Demo profile မှာပါ တကယ်လုပ်ပေးပါသည်။
+3. Chrome သို့မဟုတ် Edge ကို ဖွင့်ပါ။ Mouse ကို စာမျက်နှာပေါ်ထားပြီး F8 ဖိ၍ **Scroll down** ဟုပြောပြီး လွှတ်ပါ။ လုပ်ဆောင်ချိန်အထိ ထို window ကို ဖွင့်ထားပါ။ App ရွေးထားသည့် စာရိုက်အကွက်နှင့် သီးခြားဖြစ်သည်။
+4. ဖျက်သိမ်းရန် အသံသွင်းနေစဉ် သို့မဟုတ် အသံစိစစ်နေစဉ် **Esc** နှိပ်ပါ။ ပိတ်ရန် **F8 on · Disable** နှိပ်ပါ သို့မဟုတ် F8 ဖိပြီး **Stop listening** ပြောပါ။
+
+| နေရာ | အမိန့် |
+|---|---|
+| Windows | Open Notepad, Open Calculator, Volume up, Volume down |
+| Browser နှင့် Notepad | Scroll up, Scroll down, Zoom in, Zoom out |
+| Chrome, Edge, Firefox, Brave, Opera, Vivaldi | Next tab, Previous tab, New tab, Find, Go back, Go forward |
+
+မြန်မာလို အသုံးပြုရန် **Local Whisper** နှင့် ကိုယ်ပိုင် multilingual Whisper server ကို `http://127.0.0.1:8178/v1` မှာ ဖွင့်ထားပါ။ သို့မဟုတ် OpenAI key ဖြင့် **OpenAI transcription** ရွေးနိုင်သည်။ **Myanmar** ရွေးပြီး “အောက်ကိုဆွဲပေးပါ”၊ “ချဲ့ပေးပါ”၊ “နောက် tab” ဟု စမ်းပါ။ F8 လွှတ်သည့်အခါ အသံကို ရွေးထားသည့် service ထံ တိုက်ရိုက်ပို့မည်။ OpenAI အတွက် အသုံးပြုခရှိနိုင်သည်။ ပို့ပြီးသော အသံကို ပြန်ရုပ်သိမ်း၍ မရပါ။
+
+အသံမှားဖမ်းနိုင်သည်။ ခွင့်ပြုထားသော အမိန့်များသာ တစ်ကြိမ်တစ်ခု တိုက်ရိုက်အလုပ်လုပ်မည်။ ဖိုင်ဖျက်ခြင်း၊ စာပို့ခြင်း၊ မည်သည့်အရာကိုမဆို ကလစ်နှိပ်ခြင်း မပါဝင်ပါ။ စာသားအဖြစ်သာ ဖြည့်လိုလျှင် **Dictate text** ကို သုံးပါ။
 
 ## ၆။ ပြဿနာတက်လျှင်
 
