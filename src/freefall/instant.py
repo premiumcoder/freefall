@@ -73,6 +73,25 @@ _ANOTHER_PAGE = re.compile(r"^(?:another|one\s+more|next)\s+(?:full\s+)?(?:page|
 _TAB = re.compile(r"^(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab$", re.I)
 _ZOOM = re.compile(r"^zoom\s+(in|out)$", re.I)
 _CLICK = re.compile(r"^(?:(double|right)[\s-]+)?click(?:\s+(?:here|there|it|that))?$", re.I)
+# Exact Myanmar-language aliases for the existing instant grammar. No new
+# command types or execution paths: the same model fallback, browser scope
+# checks, platform key mapping and safety gate apply after translation.
+_MYANMAR_ALIASES = {
+    "အောက်ကိုဆွဲပေးပါ": "scroll down",
+    "အောက်ကို ဆွဲပေးပါ": "scroll down",
+    "အပေါ်ကိုဆွဲပေးပါ": "scroll up",
+    "အပေါ်ကို ဆွဲပေးပါ": "scroll up",
+    "နောက် tab": "next tab",
+    "အရင် tab": "previous tab",
+    "ချဲ့ပေးပါ": "zoom in",
+    "ချုံ့ပေးပါ": "zoom out",
+    "စာမျက်နှာကို ပြန်တင်ပေးပါ": "reload",
+    "နောက်ပြန်သွားပါ": "go back",
+    "ရှေ့ဆက်သွားပါ": "go forward",
+    "tab အသစ်ဖွင့်ပေးပါ": "new tab",
+    "ဒီစာမျက်နှာမှာ ရှာပါ": "find",
+}
+
 # Common app shortcuts, English and Spanish, by exact phrasing only: anything
 # longer ("find Jev on this page", "go back to the inbox") goes to the model.
 # Each is one key chord, so nothing is typed and no text field is involved.
@@ -238,6 +257,9 @@ def match(
     s = request.replace("’", "'").rstrip(" .!").strip()
     if not s:
         return None
+    alias = _MYANMAR_ALIASES.get(" ".join(unicodedata.normalize("NFC", s).casefold().split()))
+    if alias is not None:
+        s = alias
     low = s.lower()
     # Split the verb on any whitespace run, not just a literal space: pasted
     # or dictated text may carry a tab or nonbreaking space after the verb
