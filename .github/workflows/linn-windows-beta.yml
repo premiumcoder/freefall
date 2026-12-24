@@ -46,7 +46,7 @@ jobs:
           rustup default "$RUST_TOOLCHAIN"
       - name: Build separately identified LINN MSI
         shell: pwsh
-        run: clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.1.0 -LinnBeta
+        run: clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.2.0 -LinnBeta
       - name: Launcher and Myanmar tests against packaged dependencies
         shell: pwsh
         run: |
@@ -68,20 +68,20 @@ jobs:
         run: |
           cargo test --locked --manifest-path clients/Cargo.toml -p freefall-windows --lib managed_owner_never_falls_back_even_when_port_is_gone
           if ($LASTEXITCODE -ne 0) { throw "Native owner-guard test failed" }
-      - name: Install, check GUI and authenticated offline fixture, uninstall
+      - name: Test the installed launcher without system Python, then uninstall
         shell: pwsh
-        run: clients/windows/packaging/check-linn-beta.ps1 -HostPython python -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
+        run: clients/windows/packaging/check-linn-beta.ps1 -Version 0.2.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi
       - name: Write the SHA-256 checksum
         shell: pwsh
         run: |
-          $path = "clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi"
+          $path = "clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi"
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
-          Set-Content -Encoding ascii -LiteralPath "$path.sha256" -Value "$hash *LINN-AI-Assistant-0.1.0-x64.msi"
+          Set-Content -Encoding ascii -LiteralPath "$path.sha256" -Value "$hash *LINN-AI-Assistant-0.2.0-x64.msi"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: LINN-AI-Assistant-Windows-Beta-x64
+          name: LINN-AI-Assistant-0.2.0-Windows-x64
           path: |
-            clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
-            clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi.sha256
+            clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi
+            clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi.sha256
           if-no-files-found: error
           retention-days: 14
