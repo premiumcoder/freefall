@@ -1,8 +1,7 @@
 <# Install/check/uninstall a LINN MSI on a disposable Windows runner only. #>
 param(
   [Parameter(Mandatory = $true)] [string] $Msi,
-  [string] $Version = "0.1.0",
-  [string] $HostPython = "python"
+  [string] $Version = "0.2.0"
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -44,11 +43,23 @@ try {
   if ([Environment]::GetEnvironmentVariable("Path", "Machine") -cne $PathBefore) { throw "LINN Beta changed machine PATH" }
   $Launcher = [IO.File]::ReadAllText((Join-Path $InstallDir "linn-assistant.cmd"))
   if ($Launcher -match "[^`r]`n") { throw "LINN launcher must have CRLF line ends" }
-  # Launch the actual isolated installed GUI initializer and an authenticated
-  # fake client/brain round trip, using the pinned full host Python. This is
-  # not a real desktop capture or paid API test.
-  & $HostPython -I -B (Join-Path $InstallDir "gui\linn_bootstrap.py") --self-test
-  if ($LASTEXITCODE -ne 0) { throw "Installed LINN smoke check failed" }
+  # Exercise the exact Start menu launcher without Python on PATH.
+  # Poison inherited Tcl and Python settings to catch host dependencies.
+  $SavedEnv = @{}
+  foreach ($Name in @("Path", "TCL_LIBRARY", "TK_LIBRARY", "TCLLIBPATH", "PYTHONHOME", "PYTHONPATH")) {
+    $SavedEnv[$Name] = [Environment]::GetEnvironmentVariable($Name, "Process")
+  }
+  try {
+    $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+    $env:TCL_LIBRARY = $env:TK_LIBRARY = $env:TCLLIBPATH = "Z:\missing-for-test"
+    $env:PYTHONHOME = $env:PYTHONPATH = "Z:\missing-for-test"
+    & $Link.TargetPath --self-test
+    if ($LASTEXITCODE -ne 0) { throw "Installed standalone LINN smoke check failed" }
+  } finally {
+    foreach ($Name in $SavedEnv.Keys) {
+      [Environment]::SetEnvironmentVariable($Name, $SavedEnv[$Name], "Process")
+    }
+  }
 } finally {
   if ($DidInstall -or (Get-LinnEntry)) {
     Invoke-Msi @("/x", "`"$Msi`"", "/qn", "/norestart", "/l*v", "`"$(Join-Path $Logs 'linn-uninstall.log')`"")

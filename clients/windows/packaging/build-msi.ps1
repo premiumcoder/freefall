@@ -184,6 +184,35 @@ if ($LASTEXITCODE -ne 0) { throw "pip could not install the locked wheels" }
 if ($LASTEXITCODE -ne 0) { throw "pip installed something that is not an exact pin" }
 & $Pip @Common --target $SitePackages --no-build-isolation --no-index $Root
 if ($LASTEXITCODE -ne 0) { throw "pip install of the brain failed" }
+if ($LinnBeta) {
+  # The Windows amd64 wheel includes PortAudio. Use the upstream locked CFFI.
+  $AudioLock = Join-Path $Here "linn-voice-lock.txt"
+  & $Pip @Common --target $SitePackages --require-hashes --only-binary :all: --index-url https://pypi.org/simple -r $AudioLock
+  if ($LASTEXITCODE -ne 0) { throw "Cannot install the locked LINN audio wheel" }
+
+  # Stage Tk from the build runner's full matching CPython. Do not copy
+  # its site-packages or rely on a Python installation on the target PC.
+  $HostDir = (& $HostPython -I -B -c "import sys,struct,tkinter; assert sys.platform=='win32' and struct.calcsize('P')==8 and tkinter.TkVersion==8.6; print(sys.base_prefix)").Trim()
+  if ($LASTEXITCODE -ne 0) { throw "LINN requires the x64 CPython build host with Tk 8.6" }
+  foreach ($Name in @("_tkinter.pyd", "tcl86t.dll", "tk86t.dll")) {
+    $Source = Join-Path $HostDir "DLLs\$Name"
+    $Signature = Get-AuthenticodeSignature -LiteralPath $Source
+    if ($Signature.Status -ne "Valid" -or $Signature.SignerCertificate.GetNameInfo($SimpleName, $false) -cne $PsfName) {
+      throw "Expected a valid Python Software Foundation signature on $Name"
+    }
+    Copy-Item -LiteralPath $Source -Destination $PyDir
+  }
+  # The embedded ._pth includes the runtime directory. Keep tkinter next
+  # to _tkinter, and keep the Tcl/Tk script trees and license files intact.
+  Copy-Item -LiteralPath (Join-Path $HostDir "Lib\tkinter") -Destination $PyDir -Recurse
+  New-Item -ItemType Directory -Force -Path (Join-Path $PyDir "tcl") | Out-Null
+  foreach ($Name in @("tcl8.6", "tk8.6", "tcl8")) {
+    $LibPath = Join-Path $HostDir "tcl\$Name"
+    if ($Name -eq "tcl8" -and -not (Test-Path -LiteralPath $LibPath)) { continue }
+    Copy-Item -LiteralPath $LibPath -Destination (Join-Path $PyDir "tcl") -Recurse
+  }
+  Copy-Item -LiteralPath (Join-Path $HostDir "LICENSE.txt") -Destination (Join-Path $PyDir "FullPython-LICENSE.txt")
+}
 Remove-Item -LiteralPath $BuildVenv -Recurse -Force
 # Strip this machine's paths, as the macOS DMG build does:
 # - direct_url.json records the checkout this was installed from (file:///...);

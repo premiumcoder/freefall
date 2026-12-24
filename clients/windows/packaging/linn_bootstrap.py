@@ -1,11 +1,12 @@
 """Isolated entry point installed next to the LINN GUI modules.
 
 The original, hash-locked Freefall brain stays in its own embedded CPython.
-A matching full CPython with Tk is an explicit prerequisite for the GUI.
+The MSI stages matching Tk modules next to the embedded interpreter.
 """
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import struct
 import subprocess
 import sys
@@ -26,6 +27,22 @@ def install_root(script: Path) -> Path:
     return root
 
 
+def configure_runtime(root: Path, executable: Path) -> None:
+    runtime = root / "brain" / "python"
+    if not executable.samefile(runtime / "python.exe"):
+        raise RuntimeError("Use the LINN Start menu shortcut to run the bundled interpreter.")
+    tcl = runtime / "tcl" / "tcl8.6"
+    tk = runtime / "tcl" / "tk8.6"
+    for path in (runtime / "_tkinter.pyd", runtime / "tkinter" / "__init__.py",
+                 runtime / "tcl86t.dll", runtime / "tk86t.dll",
+                 tcl / "init.tcl", tk / "tk.tcl"):
+        if not path.is_file():
+            raise RuntimeError(f"Repair the LINN installation. Missing {path.name}.")
+    os.environ.pop("TCLLIBPATH", None)
+    os.environ["TCL_LIBRARY"] = tcl.as_posix()
+    os.environ["TK_LIBRARY"] = tk.as_posix()
+
+
 def configure_imports(root: Path) -> None:
     # Do not consult PYTHONPATH or execute installed third-party .pth files.
     # The launcher is run under -I, and both directories are in the installed
@@ -36,7 +53,7 @@ def configure_imports(root: Path) -> None:
 
 def runtime_problem(platform: str, version: tuple[int, int], pointer_bytes: int) -> str | None:
     if platform != "win32" or version != PYTHON_MINOR or pointer_bytes != 8:
-        return "LINN Beta requires full Windows CPython 3.13 x64 with Tcl/Tk."
+        return "LINN Beta needs its bundled Windows x64 runtime. Repair the installation."
     return None
 
 
@@ -49,6 +66,18 @@ def self_test(root: Path) -> None:
     from brain_settings import ModelProfile, managed_brain
     from desktop_gui import Desktop, client_command, find_client
 
+    import tkinter
+    import _tkinter
+    import sounddevice
+    from importlib.metadata import version
+    runtime = root / "brain" / "python"
+    if not sys.flags.isolated or not sys.dont_write_bytecode:
+        raise RuntimeError("Launcher isolation flags missing.")
+    for module in (tkinter, _tkinter, sounddevice):
+        if not Path(module.__file__).resolve().is_relative_to(runtime.resolve()):
+            raise RuntimeError(f"{module.__name__} was loaded outside this install")
+    if version("sounddevice") != "0.5.6" or not sounddevice.get_portaudio_version()[0]:
+        raise RuntimeError("Bundled recording adapter is unavailable.")
     executable = root / "bin" / "freefall-windows.exe"
     if Path(find_client()).resolve() != executable.resolve():
         raise RuntimeError("GUI did not select its own installed client.")
@@ -56,6 +85,13 @@ def self_test(root: Path) -> None:
     try:
         gui.withdraw()
         gui.update_idletasks()
+        for variable, folder in (("tcl_library", "tcl8.6"), ("tk_library", "tk8.6")):
+            loaded = Path(str(gui.tk.getvar(variable)))
+            if not loaded.samefile(runtime / "tcl" / folder):
+                raise RuntimeError(f"{variable} loaded from outside the installation")
+        gui.task.set("အောက်ကိုဆွဲပေးပါ")
+        if gui.task.get() != "အောက်ကိုဆွဲပေးပါ":
+            raise RuntimeError("Burmese text round trip failed")
         if not gui.winfo_exists() or gui.profile != ModelProfile("fake", "demo"):
             raise RuntimeError("Installed GUI did not initialize in offline demo mode.")
     finally:
@@ -78,11 +114,12 @@ def main() -> int:
         if issue := runtime_problem(sys.platform, sys.version_info[:2], struct.calcsize("P")):
             raise RuntimeError(issue)
         root = install_root(Path(__file__))
+        configure_runtime(root, Path(sys.executable))
         configure_imports(root)
         try:
             import tkinter  # noqa: F401
         except ImportError as exc:
-            raise RuntimeError("Tcl/Tk is required. Repair your full CPython 3.13 installation.") from exc
+            raise RuntimeError("Repair the LINN installation to restore bundled Tcl/Tk.") from exc
         if sys.argv[1:] == ["--self-test"]:
             self_test(root)
             return 0
