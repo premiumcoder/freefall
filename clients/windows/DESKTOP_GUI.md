@@ -24,6 +24,16 @@ The exact command and configuration depend on the installed Freefall version; se
 
 **Private dry-run** opens the upstream console using the selected app executable name (for example `notepad`). The client retains its native disclosure and previous-recipient consent handling. Review the recipients. Never enter or accept data sharing you do not intend. It plans only and does not post clicks or text. Here, the original client's own output is visible in its console, rather than copied into the GUI. Esc twice stops Freefall, and the console stays available after completion until Enter is pressed.
 
+## App-scoped background control (experimental)
+
+1. Open a disposable test app such as Notepad on a standard, non-administrator Windows desktop. Choose its executable name in the launcher.
+2. Enter one low-risk task, then select **Private dry-run**. Read the Freefall console output. Exit that console.
+3. If the dry-run exited with code 0, the launcher enables **Run background** for the same client path, task and target. Code 0 can also mean the task was stopped; it does not certify success.
+4. Read the live approval dialog and confirm only if you reviewed the plan. The next console lists the exact app and task. Type `RUN` to authorize this single real task, or anything else to stop.
+5. The upstream client handles data-sharing disclosure, privacy masking, risk checks, actual input and Escape-twice stop. Headless Freefall denies actions that require an interactive confirmation. The agent may re-plan, rather than replay the dry-run. Background may send real clicks and text to the selected app; do not use this for sensitive or destructive work.
+
+Changing the task, selected application or executable invalidates the review; starting another task consumes it. No auto-run, whole-screen background mode, Drive mode, arbitrary shell execution or consent bypass is provided. Shell, terminal and credential-manager app names are blocked from this launcher's background mode. Windows hooks can miss Escape while an elevated app is focused; keep tasks in a normal window, and use the upstream console's stop guidance. Prefer test data and do not run as administrator.
+
 ## Validation
 
 ```powershell
@@ -31,4 +41,4 @@ cd clients/windows
 py -3 -m unittest test_desktop_gui.py -v
 ```
 
-Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument and input validation. Real Windows GUI display, native client execution and disclosure rendering must still be validated on a Windows test PC. No live-control mode, voice recording, or installer integration is enabled by this launcher.
+Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Voice recording, Drive mode and installer integration are not enabled.

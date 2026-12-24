@@ -5,6 +5,7 @@ This source launcher requires full Python with Tk; it is not part of the MSI.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 import pathlib
 import queue
 import re
@@ -27,6 +28,16 @@ TEXT = "#eaf1fb"
 MUTED = "#a4b3c9"
 ACCENT = "#347bd2"
 GREEN = "#82d6b2"
+AMBER = "#f3bb75"
+
+# The preview deliberately does not target shells or credential-management
+# apps for live control; the original Freefall safety gate remains in charge
+# of every action in the accepted target.
+BLOCKED_BACKGROUND_APPS = frozenset({
+    "cmd", "powershell", "pwsh", "windowsterminal", "wt", "conhost", "openconsole",
+    "wscript", "cscript", "regedit", "credentialuibroker", "applicationframehost",
+    "1password", "bitwarden", "keepass", "keepassxc", "dashlane", "lastpass", "protonpass",
+})
 
 SAMPLES = (
     ("Scroll down", "အောက်ကိုဆွဲပေးပါ"),
@@ -60,29 +71,66 @@ def validate_target(value: str) -> str:
     return target
 
 
+@dataclass(frozen=True)
+class TaskSpec:
+    """Exact reviewed scope; used for one background task, never a standing approval."""
+
+    executable: str
+    text: str
+    target: str
+
+
+def validate_background_target(value: str) -> str:
+    target = validate_target(value)
+    app = target.casefold().removesuffix(".exe")
+    if app in BLOCKED_BACKGROUND_APPS:
+        raise ValueError("This preview does not allow live control of shells, system or credential-manager apps.")
+    return target
+
+
+def preview_matches(preview: TaskSpec | None, requested: TaskSpec) -> bool:
+    return preview is not None and preview == requested
+
+
 def client_command(executable: str, kind: str, text: str = "", target: str = "") -> list[str]:
-    """Build only supported dry-run args. No shell or consent bypass."""
-    if kind not in {"check", "fixture", "private"}:
+    """Use the upstream CLI; background is explicit, app-scoped and never drive."""
+    if kind not in {"check", "fixture", "private", "background"}:
         raise ValueError("Unsupported task mode.")
-    args = [executable, "--brain", BRAIN, "--mode", "dry-run", "--seconds", str(TIMEOUT_SECONDS)]
+    mode = "background" if kind == "background" else "dry-run"
+    args = [executable, "--brain", BRAIN, "--mode", mode, "--seconds", str(TIMEOUT_SECONDS)]
     if kind == "check":
         return [*args, "--fake"]
     text = validate_task(text)
     if kind == "fixture":
         return [*args, "--fake", "--text", text]
-    return [*args, "--private", validate_target(target), "--text", text]
+    target = validate_background_target(target) if kind == "background" else validate_target(target)
+    return [*args, "--private", target, "--text", text]
 
 
-def console_task(executable: str, text: str, target: str) -> int:
-    """Real dry-run gets a real terminal: upstream consent reads stdin."""
+def console_task(kind: str, executable: str, text: str, target: str) -> int:
+    """Keep upstream terminal consent; background additionally needs a fresh RUN."""
     try:
-        args = client_command(str(validate_executable(executable)), "private", text, target)
-        print("LINN AI Assistant — Freefall private dry-run. No clicking or typing.")
+        if kind not in {"private", "background"}:
+            raise ValueError("Unsupported real console mode.")
+        args = client_command(str(validate_executable(executable)), kind, text, target)
+        if kind == "background":
+            if not sys.stdin.isatty():
+                raise PermissionError("Live control requires an interactive console.")
+            print("LINN AI Assistant — Freefall background control. Real input may be sent.")
+            print(f"App: {validate_background_target(target)}")
+            print(f"Task: {validate_task(text)}")
+            print("The agent may re-plan; it is not replaying the dry-run. Keep the app in view.")
+            print("The upstream gate still denies unapproved consequential actions in this headless client.")
+            if input("Type RUN and Enter to authorize this one live task, or anything else to cancel: ") != "RUN":
+                print("Cancelled. No live task was started.")
+                return 1
+        else:
+            print("LINN AI Assistant — Freefall private dry-run. No clicking or typing.")
         print("Read the Freefall disclosure and respond only if you agree. Esc twice stops the task.")
         code = subprocess.run(args, check=False, shell=False).returncode
         print(f"\nFreefall exited with code {code}.")
-    except (OSError, ValueError) as exc:
-        print(f"Cannot start Freefall: {exc}")
+    except (OSError, ValueError, EOFError, KeyboardInterrupt) as exc:
+        print(f"Cannot start or finish Freefall: {exc}")
         code = 1
     try:
         input("Press Enter to close this console.")
@@ -113,20 +161,25 @@ class Desktop(tk.Tk):
         self.events: queue.Queue = queue.Queue()
         self.running = False
         self.kind = ""
+        self.preview: TaskSpec | None = None
+        self.active_spec: TaskSpec | None = None
         self.process: subprocess.Popen | None = None
         self._layout()
+        for field in (self.client_path, self.target, self.task):
+            field.trace_add("write", self._invalidate_preview)
+        self._busy(False)
         self.after(100, self._poll)
         self.protocol("WM_DELETE_WINDOW", self._close)
-        self._append("Ready. Fixture mode uses a test image; private dry-run captures the selected app only.")
+        self._append("Ready. Fixture mode uses a test image. Review a private dry-run before one app-scoped live task.")
 
     def _label(self, parent, text, size=10, color=TEXT, bg=PANEL, bold=False, **kwargs):
         return tk.Label(
             parent, text=text, bg=bg, fg=color, font=("Segoe UI", size, "bold" if bold else "normal"), **kwargs
         )
 
-    def _button(self, parent, text, command, primary=False):
+    def _button(self, parent, text, command, primary=False, danger=False):
         return tk.Button(
-            parent, text=text, command=command, bg=ACCENT if primary else INPUT, fg=TEXT, bd=0,
+            parent, text=text, command=command, bg="#8e522a" if danger else ACCENT if primary else INPUT, fg=TEXT, bd=0,
             activebackground="#3a6799", activeforeground="white", disabledforeground=MUTED,
             padx=12, pady=9, cursor="hand2", font=("Segoe UI", 10, "bold"),
         )
@@ -165,7 +218,7 @@ class Desktop(tk.Tk):
         self._label(sidebar, "Executable name: notepad, msedge.exe", 8, MUTED, wraplength=210, justify="left").pack(
             anchor="w"
         )
-        self._label(sidebar, "Local brain · port 8765\nDry-run only\nOriginal Freefall consent", 10, GREEN,
+        self._label(sidebar, "Local brain · port 8765\nApp-scoped control\nOriginal Freefall consent", 10, GREEN,
                     justify="left").pack(anchor="w", pady=20)
 
         main = tk.Frame(body, bg=PANEL, padx=18, pady=17)
@@ -199,9 +252,12 @@ class Desktop(tk.Tk):
         self.fixture_button.pack(side="left")
         self.private_button = self._button(actions, "Private dry-run", lambda: self._start("private"), primary=True)
         self.private_button.pack(side="left", padx=(8, 0))
+        self.live_button = self._button(actions, "Run background", lambda: self._start("background"), danger=True)
+        self.live_button.pack(side="left", padx=(8, 0))
         self._button(actions, "Clear output", self._clear).pack(side="right")
-        self._label(main, "Private dry-run opens a consent console. To stop, use Esc twice in Freefall.",
-                    9, MUTED, wraplength=560, justify="left").grid(row=6, column=0, sticky="w", pady=(10, 0))
+        self._label(main, "Background can click or type in the selected app. Review a dry-run first. "
+                    "Live requires a new console approval; Esc twice stops Freefall.",
+                    9, AMBER, wraplength=560, justify="left").grid(row=6, column=0, sticky="w", pady=(10, 0))
 
         footer = tk.Frame(self, bg=BG, padx=22, pady=13)
         footer.grid(row=2, column=0, sticky="ew")
@@ -224,10 +280,22 @@ class Desktop(tk.Tk):
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
 
+    def _invalidate_preview(self, *_args) -> None:
+        self.preview = None
+        self.live_button.configure(state="disabled")
+
+    def _current_spec(self) -> TaskSpec:
+        return TaskSpec(
+            str(validate_executable(self.client_path.get())),
+            validate_task(self.task.get()),
+            validate_target(self.target.get()),
+        )
+
     def _busy(self, running: bool) -> None:
         self.running = running
         for button in (self.check_button, self.fixture_button, self.private_button):
             button.configure(state="disabled" if running else "normal")
+        self.live_button.configure(state="normal" if self.preview is not None and not running else "disabled")
 
     def _start(self, kind: str) -> None:
         if self.running:
@@ -237,9 +305,16 @@ class Desktop(tk.Tk):
             return
         try:
             executable = str(validate_executable(self.client_path.get()))
-            args = client_command(executable, kind, self.task.get(), self.target.get())
+            spec = None if kind == "check" else TaskSpec(
+                executable,
+                validate_task(self.task.get()),
+                validate_target(self.target.get()) if kind in {"private", "background"} else "",
+            )
+            args = client_command(executable, kind, spec.text if spec else "", spec.target if spec else "")
+            if kind == "background" and (spec is None or not preview_matches(self.preview, spec)):
+                raise ValueError("Run a private dry-run for this exact app and task first.")
         except (OSError, ValueError) as exc:
-            messagebox.showerror("Setup required", str(exc))
+            messagebox.showerror("Setup or review required", str(exc))
             return
         if kind == "fixture" and not messagebox.askyesno(
             "Fixture preview",
@@ -249,28 +324,42 @@ class Desktop(tk.Tk):
             return
         if kind == "private" and not messagebox.askyesno(
             "Private app dry-run",
-            "Freefall will open its own consent console for the selected app. "
+            f"App: {spec.target}\nTask: {spec.text}\n\n"
             "A dry-run may send an app screenshot and task text to the configured model; it does not click or type. "
             "If the recipient set is new, Freefall asks before capture. Continue?",
         ):
             return
+        if kind == "background" and not messagebox.askyesno(
+            "Approve one live background task",
+            f"App: {spec.target}\nTask: {spec.text}\n\n"
+            "Confirm you reviewed the dry-run output. This may click or type in this app; "
+            "the model may re-plan, and its actions may have real consequences. "
+            "Freefall keeps its original safety gate. Type RUN in the new console to start. Continue?",
+            default=messagebox.NO,
+            icon=messagebox.WARNING,
+        ):
+            return
+        # A preview is single-use. Starting any task invalidates it.
+        self.preview = None
+        self.active_spec = spec
         self.kind = kind
         self._busy(True)
         self.status.set("Freefall is running…")
         self._append("\n" + {"check": "Checking connection (no screen sent)", "fixture": "Fixture preview",
-                              "private": "Private dry-run — see the Freefall console"}[kind])
-        if kind == "private":
+                              "private": "Private dry-run — see the Freefall console",
+                              "background": "Live background request — confirm in the Freefall console"}[kind])
+        if kind in {"private", "background"}:
             # The upstream consent gate refuses redirected stdin. Use a new real
             # Windows console; pass no --yes and leave the disclosure to Freefall.
             python = pathlib.Path(sys.executable)
             if python.name.casefold() == "pythonw.exe":
                 python = python.with_name("python.exe")
-            args = [str(python), str(pathlib.Path(__file__).resolve()), "--console-task", executable,
-                    self.task.get().strip(), self.target.get().strip()]
+            args = [str(python), str(pathlib.Path(__file__).resolve()), "--console-task", kind,
+                    spec.executable, spec.text, spec.target]
 
         def run() -> None:
             try:
-                if kind == "private":
+                if kind in {"private", "background"}:
                     self.process = subprocess.Popen(args, shell=False, creationflags=subprocess.CREATE_NEW_CONSOLE)
                     code = self.process.wait()
                 else:
@@ -299,10 +388,21 @@ class Desktop(tk.Tk):
                 elif kind == "error":
                     self._append("Error: " + value)
                     self.status.set("Freefall could not start.")
+                    self.active_spec = None
                     self._busy(False)
                 elif kind == "done":
                     self._append(f"Freefall exited with code {value}.")
-                    self.status.set("Ready" if value == 0 else f"Client exited with code {value}; check output.")
+                    if value == 0 and self.kind == "private" and self.active_spec is not None:
+                        try:
+                            if self._current_spec() == self.active_spec:
+                                self.preview = self.active_spec
+                        except (OSError, ValueError):
+                            pass
+                    self.active_spec = None
+                    if self.preview is not None:
+                        self.status.set("Dry-run exited. Review its output before running background.")
+                    else:
+                        self.status.set("Ready" if value == 0 else f"Client exited with code {value}; check output.")
                     self._busy(False)
         except queue.Empty:
             pass
@@ -310,13 +410,13 @@ class Desktop(tk.Tk):
 
     def _close(self) -> None:
         if self.running:
-            messagebox.showinfo("Task running", "Wait for Freefall to exit; for private dry-run use Esc twice.")
+            messagebox.showinfo("Task running", "Wait for Freefall and its console to exit. In a real task, Esc twice stops Freefall; use a normal, non-elevated window.")
         else:
             self.destroy()
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "--console-task":
+    if len(sys.argv) == 6 and sys.argv[1] == "--console-task":
         sys.exit(console_task(*sys.argv[2:]))
     if len(sys.argv) != 1:
         sys.exit("Usage: python desktop_gui.py")
