@@ -34,7 +34,9 @@ param(
   # A full Python of the same major.minor that runs pip (CI: actions/setup-python).
   [string] $HostPython = "python",
   [string] $Version = "0.3.1",
-  [string] $WixVersion = "5.0.2"
+  [string] $WixVersion = "5.0.2",
+  # Opt-in separate product, compatible with the upstream build by default.
+  [switch] $LinnBeta
 )
 
 $ErrorActionPreference = "Stop"
@@ -245,6 +247,19 @@ foreach ($Launcher in @("freefall.cmd", "freefall-brain.cmd", "bin\freefall-brai
   [IO.File]::WriteAllText((Join-Path $Stage $Launcher), ($Text -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 }
 Copy-Item -LiteralPath (Join-Path $Root "LICENSE") -Destination (Join-Path $Stage "LICENSE.txt")
+if ($LinnBeta) {
+  $Gui = Join-Path $Stage "gui"
+  New-Item -ItemType Directory -Force -Path $Gui | Out-Null
+  $WindowsSource = Join-Path $Root "clients\windows"
+  foreach ($File in @("desktop_gui.py", "brain_settings.py", "voice_input.py", "voice_dialog.py", "DESKTOP_GUI.md")) {
+    Copy-Item -LiteralPath (Join-Path $WindowsSource $File) -Destination $Gui
+  }
+  Copy-Item -LiteralPath (Join-Path $Here "linn_bootstrap.py") -Destination $Gui
+  $Text = [IO.File]::ReadAllText((Join-Path $Here "linn-assistant.cmd"))
+  if (-not (Test-Ascii $Text)) { throw "LINN launcher must be ASCII" }
+  [IO.File]::WriteAllText((Join-Path $Stage "linn-assistant.cmd"), ($Text -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
+}
+
 # The installer's license page needs RTF: the LICENSE text, escaped, one
 # paragraph per line.
 $LicenseText = [IO.File]::ReadAllText((Join-Path $Root "LICENSE"))
@@ -292,7 +307,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $Tools "wix.exe"))) {
   if ($LASTEXITCODE -ne 0) { throw "cannot install WiX $WixVersion" }
 }
 $Wix = Join-Path $Tools "wix.exe"
-$Msi = Join-Path $Out "Freefall-$Version-x64.msi"
+$ProductFile = if ($LinnBeta) { "LINN-AI-Assistant-$Version-x64.msi" } else { "Freefall-$Version-x64.msi" }
+$Wxs = if ($LinnBeta) { "LinnAssistant.wxs" } else { "Freefall.wxs" }
+$Msi = Join-Path $Out $ProductFile
 # The UI extension (license, progress and last pages), pinned to the WiX
 # version, in a cache under out\ (wix reads .wix\extensions in the current
 # folder) so no extension from this machine's global cache is used.
@@ -301,7 +318,7 @@ Push-Location -LiteralPath $Out
 try {
   & $Wix extension add $UiExt
   if ($LASTEXITCODE -ne 0) { throw "cannot add $UiExt" }
-  & $Wix build (Join-Path $Here "Freefall.wxs") -arch x64 -ext $UiExt `
+  & $Wix build (Join-Path $Here $Wxs) -arch x64 -ext $UiExt `
     -d "Version=$Version" -d "StageDir=$Stage" -d "LicenseRtf=$LicenseRtf" -o $Msi
   if ($LASTEXITCODE -ne 0) { throw "wix build failed" }
 } finally {
