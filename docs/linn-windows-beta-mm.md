@@ -1,22 +1,18 @@
 # LINN AI Assistant — Windows Beta အသုံးပြုရန်
 
 Freefall မူရင်း Rust Windows client နှင့် Python brain ကို အခြေခံထားသည့်
-LINN AI Assistant 0.1.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
+LINN AI Assistant 0.2.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
 လုပ်ရန်မလိုပါ။ LINN Beta တွင် သီးခြား Start menu entry နှင့် install
 directory ရှိသည်။
 
 ## ၁။ Windows တွင် လိုအပ်ချက်
 
 - Windows 10/11 x64 (ပထမဆုံး စမ်းသပ်ရန် Windows 11 x64 ကို ဦးစားပေးပါ)။
-- [တရားဝင် Python](https://www.python.org/downloads/windows/) မှ full CPython
-  3.13 x64 ကို Tcl/Tk နှင့် Python Launcher (`py.exe`) ပါဝင်အောင် install
-  လုပ်ပါ။ Embeddable Python တစ်ခုတည်းနှင့် GUI မပွင့်ပါ။
-- PowerShell မှ အောက်ပါအတိုင်း စစ်ဆေးပါ။ `64` ဟုပြပြီး Tk version
-  ထွက်လာပါက လိုအပ်သည့် runtime အဆင်သင့်ဖြစ်သည်။
-
-```powershell
-py -3.13 -I -c "import struct, tkinter; print(struct.calcsize('P')*8, tkinter.TkVersion)"
-```
+- **Beta 0.2.0** မှစပြီး Python၊ Tcl/Tk၊ Python Launcher နှင့် microphone
+  package များကို သီးသန့်တပ်ဆင်ရန် မလိုပါ။ MSI တွင် ကိုယ်ပိုင် Python runtime၊
+  Tcl/Tk နှင့် အသံဖမ်းရန် လိုအပ်သည့် library များ ပါဝင်သည်။
+- Beta 0.1.0 ကို အသုံးပြုနေပါက app ကို ပိတ်ပြီး 0.2.0 MSI ကို တပ်ဆင်ပါ။
+  0.1.0 အတွက် Python 3.13 x64 နှင့် Tk သီးခြား လိုအပ်သည်။
 
 Internet သို့မဟုတ် API key မလိုဘဲ offline test mode ကို စမ်းနိုင်သည်။
 တကယ် AI model အသုံးပြုရန် သက်ဆိုင်ရာ provider သို့မဟုတ် local server လိုအပ်သည်။
@@ -25,14 +21,14 @@ Internet သို့မဟုတ် API key မလိုဘဲ offline test mod
 
 1. [LINN Windows Beta Actions](https://github.com/premiumcoder/freefall/actions/workflows/linn-windows-beta.yml)
    တွင် `myanmar-windows` branch ၏ **Success** ဖြစ်သည့် run ကိုသာ ရွေးပါ။
-2. Artifacts မှ `LINN-AI-Assistant-Windows-Beta-x64` ကို download လုပ်ပြီး
+2. Artifacts မှ `LINN-AI-Assistant-0.2.0-Windows-x64` ကို download လုပ်ပြီး
    ZIP ကို ဖြည်ပါ။ GitHub sign-in လိုအပ်နိုင်သည်။ Artifact သက်တမ်း 14 ရက်။
 3. MSI နှင့်အတူ SHA-256 checksum ဖိုင် ပါဝင်သည်။ PowerShell တွင် MSI ဖိုင်
    ရှိသော folder ကို ဖွင့်ပြီး checksum ကို နှိုင်းစစ်ပါ။
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.1.0-x64.msi
-Get-Content .\LINN-AI-Assistant-0.1.0-x64.msi.sha256
+Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.2.0-x64.msi
+Get-Content .\LINN-AI-Assistant-0.2.0-x64.msi.sha256
 ```
 
 Hash နှစ်ခု မတူပါက install မလုပ်ပါနှင့်။ Beta သည် code signing မပြုလုပ်ရသေးသဖြင့်
@@ -65,14 +61,13 @@ disclosure ကို ဖတ်ပါ။ အဆင်ပြေမှသာ **Run 
 
 Voice input သည် manual record → transcribe → review → task text အဆင့်များ
 သာဖြစ်သည်။ Wake word၊ အမြဲနားထောင်ခြင်းနှင့် voice မှ အလိုအလျောက် task run
-ခြင်း မပါဝင်ပါ။ Microphone အတွက် full Python environment တွင်
-`sounddevice==0.5.6` လိုအပ်သည်။ Default local Whisper အသုံးပြုမည်ဆိုပါက
+ခြင်း မပါဝင်ပါ။ အသံဖမ်းရန် Windows microphone permission လိုသည်။ Default local Whisper အသုံးပြုမည်ဆိုပါက
 multilingual Whisper server သီးသန့်ဖွင့်ထားရမည်။ Hosted transcription ရွေးပါက
 audio မပို့မီ recipient ကို စစ်ဆေးပါ။
 
 ## ၆။ ပြဿနာတက်လျှင်
 
-- GUI မပွင့်ပါက Python 3.13 x64 + Tk နှင့် Python Launcher ကို စစ်ပါ။
+- GUI မပွင့်ပါက MSI မှ Repair လုပ်ပါ။ ကိုယ်ပိုင် Python တပ်ဆင်ရန် မလိုပါ။
 - Check connection မအောင်ပါက installer, packaged runtime နှင့် app console
   error ကို စစ်ပါ။ အခြား Freefall brain သို့ မသိဘဲ fallback မလုပ်ပါ။
 - Windows Settings → Apps → Installed apps တွင် **LINN AI Assistant Beta**
