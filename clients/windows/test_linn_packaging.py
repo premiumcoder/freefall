@@ -52,7 +52,11 @@ class LinnPackagingTests(unittest.TestCase):
             task = TaskSpec(str(root / "bin/freefall-windows.exe"), "အောက်ကိုဆွဲပေးပါ", "notepad")
             with patch("desktop_gui.__file__", str(gui / "desktop_gui.py")):
                 args = console_helper_command("private", task, "ws://127.0.0.1:12345/v1/session", True)
-            self.assertEqual(args[1:4], ["-I", "-B", str(gui / "linn_bootstrap.py")])
+            self.assertEqual(args[1:3], ["-I", "-B"])
+            # Windows TEMP may use an 8.3 short path (RUNNER~1), while
+            # Path.resolve() in the launcher expands it. Check the actual
+            # bootstrap file, not the particular spelling of its path.
+            self.assertTrue(Path(args[3]).samefile(gui / "linn_bootstrap.py"))
             self.assertEqual(args[4:6], ["--console-task", "private"])
             self.assertEqual(args[-4:-2], [task.text, task.target])
             self.assertEqual(args[-1], "managed")
