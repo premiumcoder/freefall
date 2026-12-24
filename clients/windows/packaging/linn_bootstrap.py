@@ -119,7 +119,9 @@ def main() -> int:
         try:
             import tkinter  # noqa: F401
         except ImportError as exc:
-            raise RuntimeError("Repair the LINN installation to restore bundled Tcl/Tk.") from exc
+            if sys.argv[1:] == ["--self-test"]:
+                raise
+            raise RuntimeError(f"Could not load Tcl/Tk ({exc}). Repair the LINN installation.") from exc
         if sys.argv[1:] == ["--self-test"]:
             self_test(root)
             return 0

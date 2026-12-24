@@ -194,7 +194,8 @@ if ($LinnBeta) {
   # its site-packages or rely on a Python installation on the target PC.
   $HostDir = (& $HostPython -I -B -c "import sys,struct,tkinter; assert sys.platform=='win32' and struct.calcsize('P')==8 and tkinter.TkVersion==8.6; print(sys.base_prefix)").Trim()
   if ($LASTEXITCODE -ne 0) { throw "LINN requires the x64 CPython build host with Tk 8.6" }
-  foreach ($Name in @("_tkinter.pyd", "tcl86t.dll", "tk86t.dll")) {
+  # zlib1 is a native dependency of the Windows Tcl/Tk libraries.
+  foreach ($Name in @("_tkinter.pyd", "tcl86t.dll", "tk86t.dll", "zlib1.dll")) {
     $Source = Join-Path $HostDir "DLLs\$Name"
     $Signature = Get-AuthenticodeSignature -LiteralPath $Source
     if ($Signature.Status -ne "Valid" -or $Signature.SignerCertificate.GetNameInfo($SimpleName, $false) -cne $PsfName) {
@@ -286,6 +287,9 @@ if ($LinnBeta) {
   Copy-Item -LiteralPath (Join-Path $Here "linn_bootstrap.py") -Destination $Gui
   $Text = [IO.File]::ReadAllText((Join-Path $Here "linn-assistant.cmd"))
   if (-not (Test-Ascii $Text)) { throw "LINN launcher must be ASCII" }
+  # Surface native import errors before WiX. Repeat after install via the shortcut.
+  & $Python -I -B (Join-Path $Gui "linn_bootstrap.py") --self-test
+  if ($LASTEXITCODE -ne 0) { throw "LINN staged runtime self-test failed" }
   [IO.File]::WriteAllText((Join-Path $Stage "linn-assistant.cmd"), ($Text -replace "`r?`n", "`r`n"), [Text.Encoding]::ASCII)
 }
 
