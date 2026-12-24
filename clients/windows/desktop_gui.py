@@ -1,7 +1,7 @@
 """Optional Windows-first graphical launcher for the original Freefall client.
 
 The client and brain still own capture, planning, consent and execution.
-Requires full Python with Tk. The optional LINN Beta MSI installs this source launcher alongside the native client and bundled brain.
+Source launches need Python with Tk. The LINN Beta MSI includes both.
 """
 from __future__ import annotations
 
@@ -327,12 +327,12 @@ class Desktop(tk.Tk):
 
     def _about(self) -> None:
         messagebox.showinfo("About LINN AI Assistant",
-                            "LINN AI Assistant — Windows Beta 0.1\n"
+                            "LINN AI Assistant — Windows Beta 0.2.0\n"
                             "Based on Freefall (MIT license).\n\n"
                             "Start with Check connection, then Fixture preview. "
                             "Select a screenshot-capable model for real dry-runs. "
                             "Background requires an exact reviewed task and new approval.\n\n"
-                            "Voice input requires the optional microphone dependency. "
+                            "The MSI includes microphone support. Choose a transcription service for voice. "
                             "See the installed Desktop GUI setup guide for details.",
                             parent=self)
 

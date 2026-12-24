@@ -98,7 +98,7 @@ class VoiceDialog(tk.Toplevel):
             return
         try:
             if importlib.util.find_spec("freefall") is None or importlib.util.find_spec("sounddevice") is None:
-                raise RuntimeError("Install the fork and its voice extra in this Python environment first. See DESKTOP_GUI.md.")
+                raise RuntimeError("Repair the LINN installation. Source users need the voice extra. See DESKTOP_GUI.md.")
             self.choice = voice_choice(self.backend.get(), LANGUAGES[self.language.get()],
                                        self.parent.profile, os.environ)
         except (ValueError, RuntimeError) as exc:

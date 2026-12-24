@@ -1,5 +1,6 @@
 """Offline package-layout/launch tests. WiX installation is CI-only."""
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -40,7 +41,7 @@ class LinnPackagingTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "incomplete"):
                 bootstrap.install_root(gui / "linn_bootstrap.py")
 
-    def test_runtime_requires_windows_full_python_x64_minor(self):
+    def test_runtime_requires_matching_windows_x64_minor(self):
         self.assertIsNone(bootstrap.runtime_problem("win32", (3, 13), 8))
         for values in (("linux", (3, 13), 8), ("win32", (3, 12), 8), ("win32", (3, 13), 4)):
             self.assertIsNotNone(bootstrap.runtime_problem(*values))
@@ -76,10 +77,57 @@ class LinnPackagingTests(unittest.TestCase):
 
     def test_launcher_has_no_network_install_or_auto_admin(self):
         script = (PACKAGING / "linn-assistant.cmd").read_text()
-        self.assertIn('py -3.13 -I -B "%~dp0gui\\linn_bootstrap.py"', script)
+        self.assertIn(r'"%~dp0brain\python\python.exe" -I -B "%~dp0gui\linn_bootstrap.py"', script)
+        self.assertNotIn("py -3", script)
+        self.assertNotIn("where.exe", script)
+        self.assertIn("--self-test", script)
         self.assertNotIn("pip install", script.lower())
         self.assertNotIn("runas", script.lower())
         self.assertNotIn("curl ", script.lower())
+
+    def runtime_layout(self, root):
+        self.installed_layout(root)
+        runtime = root / "brain/python"
+        for name in ("_tkinter.pyd", "tkinter/__init__.py", "tcl86t.dll", "tk86t.dll",
+                     "tcl/tcl8.6/init.tcl", "tcl/tk8.6/tk.tcl"):
+            item = runtime / name
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.touch()
+        return runtime
+
+    def test_tk_configuration_replaces_inherited_paths(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {
+                "TCL_LIBRARY": "old", "TK_LIBRARY": "old", "TCLLIBPATH": "old"}):
+            root = Path(folder) / "LINN AI Assistant"
+            runtime = self.runtime_layout(root)
+            bootstrap.configure_runtime(root, runtime / "python.exe")
+            self.assertEqual(os.environ["TCL_LIBRARY"], (runtime / "tcl/tcl8.6").as_posix())
+            self.assertEqual(os.environ["TK_LIBRARY"], (runtime / "tcl/tk8.6").as_posix())
+            self.assertNotIn("TCLLIBPATH", os.environ)
+
+    def test_foreign_python_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.runtime_layout(root)
+            foreign = root / "python.exe"
+            foreign.touch()
+            with self.assertRaisesRegex(RuntimeError, "bundled interpreter"):
+                bootstrap.configure_runtime(root, foreign)
+
+    def test_broken_tk_has_no_host_fallback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runtime = self.runtime_layout(root)
+            (runtime / "tcl/tk8.6/tk.tcl").unlink()
+            with self.assertRaisesRegex(RuntimeError, "tk.tcl"):
+                bootstrap.configure_runtime(root, runtime / "python.exe")
+
+    def test_mic_wheel_is_hash_locked(self):
+        lock = (PACKAGING / "linn-voice-lock.txt").read_text()
+        self.assertRegex(lock, r"(?m)^sounddevice==0\.5\.6 --hash=sha256:[a-f0-9]{64}$")
+        build = (PACKAGING / "build-msi.ps1").read_text()
+        self.assertIn("linn-voice-lock.txt", build)
+        self.assertIn("--require-hashes --only-binary :all:", build)
 
     def test_upstream_default_build_preserved(self):
         script = (PACKAGING / "build-msi.ps1").read_text()

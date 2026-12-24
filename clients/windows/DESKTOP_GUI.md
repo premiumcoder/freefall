@@ -2,7 +2,7 @@
 
 A new native Tk launcher for the **original** Freefall Windows Rust client and Python brain. The original Freefall license, safety gate, privacy controls, owner handshake, protocol and command implementation remain unchanged. This preview is an additional interface, not a replacement AI engine. The optional separate LINN Beta MSI recipe below installs the launcher with the native Freefall runtime.
 
-## Launch on a Windows test PC
+## Launch from a source checkout (MSI users can skip to the installer section)
 
 Prerequisites: full Python 3.11+ with Tcl/Tk, and the `freefall-windows.exe` installed or built from this fork. Follow [README.md](README.md) for the original client/brain setup. The bundled embeddable Python in upstream MSI is not a Tk installation.
 
@@ -108,7 +108,7 @@ The task field now has **Voice input**. This dialog uses Freefall's own
 It is separate from the brain's Live mode. No wake word, always-listening,
 audio playback, or speech-to-execution is enabled.
 
-Install the fork in the **same full Python environment** that runs the GUI
+For development from source only, install the fork in the **same full Python environment** that runs the GUI
 with its original optional microphone dependencies. From the repository
 root, if you are using a source install:
 
@@ -172,7 +172,7 @@ recognition accuracy, hosted request credentials, visible Windows GUI and
 Windows native installer still need testing.
 
 
-## LINN AI Assistant Beta 0.1.0 — Windows x64 installer
+## LINN AI Assistant Beta 0.2.0 — Windows x64 installer
 
 This is a separate **opt-in** installer recipe, not an upstream Freefall
 release or a signed production build. It retains the upstream build's pinned
@@ -182,50 +182,39 @@ UpgradeCode, Program Files folder and Start menu shortcut. It does not change
 machine PATH or replace the upstream Freefall MSI. The default upstream
 packaging command remains unchanged.
 
-**Prerequisite for the GUI:** install full official CPython **3.13 x64**
-with Tcl/Tk and the Python Launcher (`py.exe`). The separate embedded Python
-included with Freefall is not a full Tk distribution. After installing the
-LINN MSI, the Start menu entry **LINN AI Assistant Beta** opens its own
-installed GUI and selects the packaged native client, not an unrelated
-PATH binary. The GUI starts in the offline fake:demo profile by default.
-Check the connection and run a Fixture preview (no real input) first.
-Use Model settings for real supported models.
-
-The launcher uses the bundled brain's installed Freefall package and
-dependencies for the GUI voice/STT adapters. For microphone recording,
-install the pinned optional microphone dependency into the full Python
-environment (not its user-site directory; isolated mode ignores it):
-
-```powershell
-py -3.13 -m pip install sounddevice==0.5.6
-py -3.13 -I -c "import tkinter, sounddevice; print('voice dependencies available')"
-```
+**For end users** the x64 MSI includes the isolated Python interpreter,
+Tk 8.6 and the recording adapter. No separate Python, Python Launcher, pip
+or audio package installation is required. Start **LINN AI Assistant Beta**
+from the Start menu, keep the initial fake:demo profile, click **Check
+connection** and try a **Fixture preview**. This profile does not control
+real apps. Use **Model settings** to configure a real provider.
+The Start menu entry always uses this installation's own interpreter.
+The installer includes the pinned x64 sounddevice wheel and PortAudio.
+Recording requires explicit microphone permission. Audio is not recorded
+or transcribed by the installation check.
 
 Local Whisper requires its separate multilingual server/model, as above.
-The default text demo does not need these audio extras. No installer or
-startup script automatically installs Python, audio dependencies, model
-weights, downloads executable code, requests administrative execution on
-launch, or supplies API credentials. MSI installation itself is per-machine
+The default text demo does not need these audio extras. No separate system Python, external model weights or API credentials are installed. The app does not request elevated execution on launch. MSI installation itself is per-machine
 and needs normal Windows installer approval. The background review and
 owner-verified brain protections are unchanged.
 
-Build from the fork on a Windows x64 developer machine (full CPython 3.13,
+Build from the fork on a Windows x64 developer machine (full official x64 CPython 3.13 with Tk 8.6,
 Rust and .NET build prerequisites from the original Windows README):
 
 ```powershell
-pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.1.0 -LinnBeta
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.2.0 -LinnBeta
 ```
 
 Expected output after a successful build:
-`clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi`.
+`clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi`.
 On a **disposable clean Windows runner only**, validate with:
 
 ```powershell
-pwsh clients/windows/packaging/check-linn-beta.ps1 -HostPython python -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
+pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.2.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi
 ```
 
 The check installs the MSI, verifies Apps & features, Start menu target,
-required files, and unchanged machine PATH, initializes the installed Tk
+required files, and unchanged machine PATH, runs the actual launcher with a system-only PATH, checks the packaged audio library and initializes the installed Tk
 GUI in offline demo mode, verifies an authenticated native connection
 (no screen) and a synthetic fixture task, then uninstalls it. The workflow
 `.github/workflows/linn-windows-beta.yml` is scoped to the
@@ -236,6 +225,6 @@ workflow is triggered by relevant branch pushes. A recipe or commit alone
 is not evidence of a built or tested MSI.
 
 The beta has a text-branded layout, not an official LINN logo asset.
-System tray, wake word, always-on listening, bundled full GUI Python,
+System tray, wake word, always-on listening, 
 code signing, and production Windows/live/voice validation are not part of
 this build.
