@@ -1,7 +1,7 @@
 <# Install/check/uninstall a LINN MSI on a disposable Windows runner only. #>
 param(
   [Parameter(Mandatory = $true)] [string] $Msi,
-  [string] $Version = "0.2.0"
+  [string] $Version = "0.3.0"
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -33,7 +33,7 @@ try {
     throw "Unexpected product version or publisher"
   }
   foreach ($File in @("linn-assistant.cmd", "LICENSE.txt", "bin\freefall-windows.exe", "brain\python\python.exe",
-      "gui\linn_bootstrap.py", "gui\desktop_gui.py", "gui\brain_settings.py",
+      "gui\linn_bootstrap.py", "gui\desktop_gui.py", "gui\windows_shell.py", "brain\python\pythonw.exe", "gui\brain_settings.py",
       "gui\voice_dialog.py", "gui\voice_input.py", "gui\DESKTOP_GUI.md")) {
     if (-not (Test-Path -LiteralPath (Join-Path $InstallDir $File) -PathType Leaf)) { throw "Missing after install: $File" }
   }

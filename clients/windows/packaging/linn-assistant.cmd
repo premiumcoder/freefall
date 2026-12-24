@@ -3,7 +3,7 @@ setlocal
 rem Use only this package's runtime, including when PATH has no Python.
 pushd "%~dp0" || exit /b 1
 if /i "%~1"=="--self-test" goto selftest
-"%~dp0brain\python\python.exe" -I -B "%~dp0gui\linn_bootstrap.py"
+start "" "%~dp0brain\python\pythonw.exe" -I -B "%~dp0gui\linn_bootstrap.py"
 set "LINN_EXIT=%ERRORLEVEL%"
 popd
 if not "%LINN_EXIT%"=="0" (

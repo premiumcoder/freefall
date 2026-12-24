@@ -5,6 +5,7 @@ import asyncio
 import importlib.util
 import os
 import queue
+import socket
 import threading
 import time
 import tkinter as tk
@@ -12,6 +13,21 @@ from tkinter import messagebox, ttk
 
 from voice_input import (BACKENDS, LANGUAGES, LOCAL_URL, MAX_SECONDS, RATE, record_pcm,
                          transcribe_pcm, review_text, validate_recording, voice_choice)
+
+
+def speech_ready(backend, profile, environ):
+    """No audio or credentials are sent. A listener is not proof of model readiness."""
+    if backend == BACKENDS[0]:
+        try:
+            with socket.create_connection(("127.0.0.1", 8178), timeout=0.25):
+                return True, "Local port open. Verify your multilingual Whisper server at " + LOCAL_URL
+        except OSError:
+            return False, "Local Whisper offline. Start a multilingual server at " + LOCAL_URL + " and recheck. No API key needed."
+    try:
+        voice_choice(backend, "my", profile, environ)
+    except ValueError:
+        return False, "OpenAI key missing or invalid. Close this window and apply an OpenAI profile in Model settings, or use Local Whisper."
+    return True, "Hosted transcription. Audio goes to OpenAI after approval and may incur charges. Key not verified."
 
 
 class VoiceDialog(tk.Toplevel):
@@ -48,7 +64,7 @@ class VoiceDialog(tk.Toplevel):
         tk.Label(self, textvariable=self.info, bg="#172334", fg="#a4b3c9", justify="left",
                  wraplength=430, font=("Segoe UI", 10)).pack(anchor="w")
         self.backend_box.bind("<<ComboboxSelected>>", self._refresh_info)
-        self._refresh_info()
+        self.available = False
         buttons = tk.Frame(self, bg="#172334")
         buttons.pack(fill="x", pady=(12, 5))
         self.record_button = parent._button(buttons, "Start recording", self._record, primary=True)
@@ -57,6 +73,8 @@ class VoiceDialog(tk.Toplevel):
         self.stop_button.pack(side="left", padx=6)
         self.transcribe_button = parent._button(buttons, "Transcribe", self._transcribe)
         self.transcribe_button.pack(side="left")
+        self.retry = parent._button(buttons, "Recheck", self._refresh_info)
+        self.retry.pack(side="left", padx=(6, 0))
         tk.Label(self, textvariable=self.status, bg="#172334", fg="#82d6b2",
                  wraplength=430, justify="left", font=("Segoe UI", 10)).pack(anchor="w", pady=(5, 13))
         parent._label(self, "Review / edit recognized text", 10, "#a4b3c9").pack(anchor="w")
@@ -69,20 +87,20 @@ class VoiceDialog(tk.Toplevel):
         self.use_button.pack(side="right")
         self.cancel_button = parent._button(footer, "Discard / close", self._close)
         self.cancel_button.pack(side="right", padx=6)
-        self._controls()
+        self._refresh_info()
         self.after(100, self._poll)
 
     def _refresh_info(self, *_args):
-        if self.backend.get() == BACKENDS[0]:
-            self.info.set("Local Whisper server at " + LOCAL_URL + ". Audio goes only to that loopback server. Start it with a multilingual model first.")
-        else:
-            self.info.set("OpenAI transcription (hosted). Requires an OpenAI key. Audio may be charged and is uploaded only after you approve Transcribe.")
+        self.available, note = speech_ready(self.backend.get(), self.parent.profile, os.environ)
+        self.info.set(note)
+        self._controls()
 
     def _controls(self):
         active = self.state in {"recording", "stopping", "transcribing"}
         for box in (self.backend_box, self.language_box):
             box.configure(state="disabled" if active or self.state == "recorded" else "readonly")
-        self.record_button.configure(state="disabled" if active else "normal")
+        self.record_button.configure(state="disabled" if active or not self.available else "normal")
+        self.retry.configure(state="disabled" if active or self.state == "recorded" else "normal")
         self.stop_button.configure(state="normal" if self.state == "recording" else "disabled")
         self.transcribe_button.configure(state="normal" if self.state == "recorded" else "disabled")
         self.use_button.configure(state="normal" if self.state == "review" else "disabled")
@@ -94,7 +112,7 @@ class VoiceDialog(tk.Toplevel):
         self.text.insert("1.0", value)
 
     def _record(self):
-        if self.state in {"recording", "stopping", "transcribing"}:
+        if not self.available or self.state in {"recording", "stopping", "transcribing"}:
             return
         try:
             if importlib.util.find_spec("freefall") is None or importlib.util.find_spec("sounddevice") is None:

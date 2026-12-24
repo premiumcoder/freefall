@@ -2,6 +2,30 @@
 
 A new native Tk launcher for the **original** Freefall Windows Rust client and Python brain. The original Freefall license, safety gate, privacy controls, owner handshake, protocol and command implementation remain unchanged. This preview is an additional interface, not a replacement AI engine. The optional separate LINN Beta MSI recipe below installs the launcher with the native Freefall runtime.
 
+## Windows command window
+
+Inspired by the Freefall menu bar popover and command box on macOS.
+Open **LINN AI Assistant Beta** once, then use **Ctrl + Alt + Space** or
+the notification icon to bring the task field forward. A right click opens
+the menu. Only the shortcut itself is registered. It never starts recording
+or submits a task. **Hide** or Esc when idle sends the window to the tray.
+If the tray is unavailable the button minimizes instead. A shortcut conflict
+is shown in the footer. Close the window with X to quit.
+
+Enter in the task box requests **Fixture preview** with the demo profile
+or **Private dry-run** with a real or external profile. Review the recipient
+before continuing. The app dropdown lists eligible visible executable names
+on request. Type a name directly when an app is missing. This selects an
+application, not an individual document. **Client** changes the executable.
+Activity holds the last 20 results in memory. Exit 0 does not guarantee
+completion. **Details** shows diagnostic output which can include task data.
+**Clear** empties both lists. No session log is written by the GUI.
+
+Opening Voice input checks whether the local speech port accepts a TCP
+connection. Verify that the listener is your own trusted server. Use **Recheck**
+after starting it. Hosted setup checks key presence and format locally.
+Neither check verifies recognition quality or provider access.
+
 ## Launch from a source checkout (MSI users can skip to the installer section)
 
 Prerequisites: full Python 3.11+ with Tcl/Tk, and the `freefall-windows.exe` installed or built from this fork. Follow [README.md](README.md) for the original client/brain setup. The bundled embeddable Python in upstream MSI is not a Tk installation.
@@ -172,7 +196,7 @@ recognition accuracy, hosted request credentials, visible Windows GUI and
 Windows native installer still need testing.
 
 
-## LINN AI Assistant Beta 0.2.0 — Windows x64 installer
+## LINN AI Assistant Beta 0.3.0 — Windows x64 installer
 
 This is a separate **opt-in** installer recipe, not an upstream Freefall
 release or a signed production build. It retains the upstream build's pinned
@@ -202,15 +226,15 @@ Build from the fork on a Windows x64 developer machine (full official x64 CPytho
 Rust and .NET build prerequisites from the original Windows README):
 
 ```powershell
-pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.2.0 -LinnBeta
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.3.0 -LinnBeta
 ```
 
 Expected output after a successful build:
-`clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi`.
+`clients/windows/packaging/out/LINN-AI-Assistant-0.3.0-x64.msi`.
 On a **disposable clean Windows runner only**, validate with:
 
 ```powershell
-pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.2.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.2.0-x64.msi
+pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.3.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.3.0-x64.msi
 ```
 
 The check installs the MSI, verifies Apps & features, Start menu target,
@@ -225,6 +249,6 @@ workflow is triggered by relevant branch pushes. A recipe or commit alone
 is not evidence of a built or tested MSI.
 
 The beta has a text-branded layout, not an official LINN logo asset.
-System tray, wake word, always-on listening, 
+Wake word, always-on listening,
 code signing, and production Windows/live/voice validation are not part of
 this build.

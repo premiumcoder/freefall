@@ -29,7 +29,8 @@ def install_root(script: Path) -> Path:
 
 def configure_runtime(root: Path, executable: Path) -> None:
     runtime = root / "brain" / "python"
-    if not executable.samefile(runtime / "python.exe"):
+    if not any(path.is_file() and executable.samefile(path)
+               for path in (runtime / "python.exe", runtime / "pythonw.exe")):
         raise RuntimeError("Use the LINN Start menu shortcut to run the bundled interpreter.")
     tcl = runtime / "tcl" / "tcl8.6"
     tk = runtime / "tcl" / "tk8.6"
@@ -81,9 +82,32 @@ def self_test(root: Path) -> None:
     executable = root / "bin" / "freefall-windows.exe"
     if Path(find_client()).resolve() != executable.resolve():
         raise RuntimeError("GUI did not select its own installed client.")
-    gui = Desktop()
+    gui = Desktop(interactive=False)
     try:
+        # Exercise native message delivery without taking a global shortcut,
+        # adding an icon, reading windows, accessing a mic or sending input.
+        import ctypes
+        from ctypes import wintypes as w
+        if not gui.shell.hwnd:
+            raise RuntimeError("Notification window unavailable")
+        send = ctypes.WinDLL("user32").SendMessageW
+        send.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+        send.restype = ctypes.c_ssize_t
+        for message, wp, lp, expected in ((0x0312, gui.shell.KEY, 0, "show"),
+                                          (gui.shell.MESSAGE, 1, 0x205, "menu")):
+            send(gui.shell.hwnd, message, wp, lp)
+            if gui.events.get_nowait() != ("shell", expected):
+                raise RuntimeError("Native notification dispatch failed")
         gui.withdraw()
+        gui._toggle_log()
+        gui._toggle_log()
+        gui.kind = "fixture"
+        gui._remember(0)
+        if "Fixture preview" not in gui.recent.get(0):
+            raise RuntimeError("Session activity failed")
+        gui._clear()
+        if str(gui.live_button["state"]) != "disabled":
+            raise RuntimeError("Live control must start disabled")
         gui.update_idletasks()
         for variable, folder in (("tcl_library", "tcl8.6"), ("tk_library", "tk8.6")):
             loaded = Path(str(gui.tk.getvar(variable)))
@@ -128,7 +152,11 @@ def main() -> int:
         from desktop_gui import main as desktop_main
         return desktop_main()
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
-        print(f"LINN Beta: {exc}", file=sys.stderr)
+        if sys.stderr is None:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, str(exc), "LINN Beta", 0x10)
+        else:
+            print(f"LINN Beta: {exc}", file=sys.stderr)
         return 1
 
 

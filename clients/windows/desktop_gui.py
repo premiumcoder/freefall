@@ -15,6 +15,8 @@ import shutil
 import subprocess
 import sys
 import threading
+from time import strftime
+from windows_shell import WindowsShell, app_names
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
@@ -190,19 +192,30 @@ def console_helper_command(kind: str, spec: TaskSpec, brain: str, managed: bool)
             brain, "managed" if managed else "external"]
 
 
+def preview_mode(profile: ModelProfile | None) -> str:
+    return "fixture" if profile and profile.vendor == "fake" else "private"
+
+
+def activity_line(clock, kind, app, result):
+    label = {"fixture": "Fixture preview", "private": "Private dry-run",
+             "background": "Background", "check": "Connection check"}[kind]
+    target = ("   ·   " + app[:26]) if app else ""
+    outcome = "Could not start" if result is None else f"Exit {result}"
+    return f"{clock}     {label}{target}     {outcome}"
+
+
 class Desktop(tk.Tk):
-    def __init__(self) -> None:
+    def __init__(self, *, interactive=True) -> None:
         super().__init__()
         self.title("LINN AI Assistant | Windows Beta")
-        self.geometry("1080x750")
-        self.minsize(850, 710)
-        self.configure(bg=BG)
+        self.scale_factor = self.winfo_fpixels("1i") / 96
+        self.configure(bg=BG, padx=16, pady=14)
         self.client_path = tk.StringVar(value=find_client())
         self.target = tk.StringVar(value="notepad")
         self.task = tk.StringVar()
         installed = packaged_client() is not None
-        self.status = tk.StringVar(value="Offline demo ready for connection check." if installed
-                                   else "Choose the Freefall Windows executable to start.")
+        self.status = tk.StringVar(value="Offline demo ready. Try a sample and press Enter." if installed
+                                   else "Select Client to locate Freefall, then check the connection.")
         self.profile: ModelProfile | None = ModelProfile("fake", "demo") if installed else None
         self.voice_dialog: VoiceDialog | None = None
         self.profile_revision = 0
@@ -214,6 +227,9 @@ class Desktop(tk.Tk):
         self.active_spec: TaskSpec | None = None
         self.process: subprocess.Popen | None = None
         self._layout()
+        self.shell = WindowsShell(self.events, self.winfo_id(), interactive=interactive)
+        self._shell_status()
+        self.bind("<Escape>", self._hide)
         for field in (self.client_path, self.target, self.task):
             field.trace_add("write", self._invalidate_preview)
         self._busy(False)
@@ -240,94 +256,186 @@ class Desktop(tk.Tk):
         )
 
     def _layout(self) -> None:
+        self.mark = tk.PhotoImage(width=32, height=32)
+        self.mark.put("#116558", to=(0, 0, 32, 32))
+        for x, y, width, height in [(7, 6, 5, 20), (12, 21, 13, 5), (16, 7, 9, 4), (16, 14, 6, 4)]:
+            self.mark.put("#a5f5dc", to=(x, y, x + width, y + height))
+        self.iconphoto(True, self.mark)
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)
-        header = tk.Frame(self, bg=BG, padx=22, pady=18)
-        header.grid(row=0, column=0, sticky="ew")
-        self._label(header, "LINN", 24, "#8cbdff", BG, True).pack(side="left")
-        self._label(header, "  AI Assistant", 19, TEXT, BG, True).pack(side="left")
-        self._label(header, "Freefall engine · Windows Beta", 10, MUTED, BG).pack(side="right")
+        self.grid_rowconfigure(4, weight=1)
+        header = tk.Frame(self, bg=BG)
+        header.grid(row=0, column=0, sticky="ew", pady=(0, 12))
+        tk.Label(header, image=self.mark, bg=BG).pack(side="left", padx=(0, 8))
+        self._label(header, "LINN Assistant", 15, TEXT, BG, True).pack(side="left")
+        self.hide_button = self._button(header, "Hide", self._hide)
+        self.hide_button.pack(side="right")
+        self.settings_button = self._button(header, "Model settings", self._settings)
+        self.settings_button.pack(side="right", padx=6)
 
-        body = tk.Frame(self, bg=BG, padx=22)
-        body.grid(row=1, column=0, sticky="nsew")
-        body.grid_columnconfigure(1, weight=1)
-        body.grid_rowconfigure(0, weight=1)
-
-        sidebar = tk.Frame(body, bg=PANEL, padx=15, pady=17, width=246)
-        sidebar.grid(row=0, column=0, sticky="ns", padx=(0, 15))
-        sidebar.grid_propagate(False)
-        self._label(sidebar, "Connection", 15, TEXT, PANEL, True).pack(anchor="w", pady=(0, 14))
-        self._label(sidebar, "ORIGINAL FREEFALL CLIENT", 9, MUTED, PANEL, True).pack(anchor="w")
-        self._entry(sidebar, self.client_path).pack(fill="x", ipady=7, pady=(7, 5))
-        self._button(sidebar, "Browse executable", self._browse).pack(fill="x")
-        self.check_button = self._button(sidebar, "Check connection", lambda: self._start("check"))
-        self.check_button.pack(fill="x", pady=(8, 19))
-        self._label(sidebar, "PRIVATE APP", 9, MUTED, PANEL, True).pack(anchor="w")
-        self._entry(sidebar, self.target).pack(fill="x", ipady=8, pady=(7, 4))
-        self._label(sidebar, "Executable name: notepad, msedge.exe", 8, MUTED, wraplength=210, justify="left").pack(
-            anchor="w"
-        )
-        self._label(sidebar, "AI MODEL", 9, MUTED, PANEL, True).pack(anchor="w", pady=(18, 5))
-        tk.Label(sidebar, textvariable=self.model_status, bg=PANEL, fg=GREEN,
-                 font=("Segoe UI", 10), wraplength=210, justify="left").pack(anchor="w")
-        self.settings_button = self._button(sidebar, "Model settings", self._settings)
-        self.settings_button.pack(fill="x", pady=(8, 0))
-        self._label(sidebar, "App-scoped control\nOriginal Freefall consent", 10, MUTED,
-                    justify="left").pack(anchor="w", pady=13)
-        self._button(sidebar, "About / setup", self._about).pack(fill="x", pady=(2, 0))
-
-        main = tk.Frame(body, bg=PANEL, padx=18, pady=17)
-        main.grid(row=0, column=1, sticky="nsew")
-        main.grid_columnconfigure(0, weight=1)
-        main.grid_rowconfigure(3, weight=1)
-        self._label(main, "Plan a desktop task", 21, TEXT, PANEL, True).grid(row=0, column=0, sticky="w")
-        self._label(main, "Type in English or Burmese. All execution goes through Freefall.",
-                    10, MUTED).grid(row=1, column=0, sticky="w", pady=(5, 13))
-        quick = tk.Frame(main, bg=PANEL)
-        quick.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+        box = tk.Frame(self, bg=PANEL, padx=14, pady=12)
+        box.grid(row=1, column=0, sticky="ew")
+        box.grid_columnconfigure(0, weight=1)
+        self._label(box, "ဘာလုပ်ပေးရမလဲ", 13, TEXT, PANEL, True).grid(row=0, column=0, sticky="w")
+        self.task_entry = self._entry(box, self.task, width=14)
+        self.task_entry.grid(row=1, column=0, sticky="ew", ipady=10, pady=8)
+        self.voice_button = self._button(box, "Voice input", self._voice)
+        self.voice_button.grid(row=1, column=1, sticky="ns", pady=8, padx=(7, 0))
+        self.task_entry.bind("<Return>", self._enter)
+        self.task_entry.focus_set()
+        quick = tk.Frame(box, bg=PANEL)
+        quick.grid(row=2, column=0, columnspan=2, sticky="ew")
         for title, command in SAMPLES:
-            self._button(quick, title, lambda c=command: self.task.set(c)).pack(side="left", padx=(0, 7))
-
-        log_frame = tk.Frame(main, bg=INPUT)
-        log_frame.grid(row=3, column=0, sticky="nsew")
-        log_frame.grid_rowconfigure(0, weight=1)
-        log_frame.grid_columnconfigure(0, weight=1)
-        self.log = tk.Text(log_frame, bg=INPUT, fg=TEXT, bd=0, wrap="word", padx=14, pady=12,
-                           font=("Segoe UI", 10), state="disabled")
-        self.log.grid(row=0, column=0, sticky="nsew")
-        scrollbar = tk.Scrollbar(log_frame, command=self.log.yview)
-        scrollbar.grid(row=0, column=1, sticky="ns")
-        self.log.configure(yscrollcommand=scrollbar.set)
-        task_row = tk.Frame(main, bg=PANEL)
-        task_row.grid(row=4, column=0, sticky="ew", pady=(13, 8))
-        task_row.grid_columnconfigure(0, weight=1)
-        entry = self._entry(task_row, self.task)
-        entry.grid(row=0, column=0, sticky="ew", ipady=10)
-        self.voice_button = self._button(task_row, "Voice input", self._voice, primary=True)
-        self.voice_button.grid(row=0, column=1, padx=(8, 0), sticky="ns")
-        entry.focus_set()
-        actions = tk.Frame(main, bg=PANEL)
-        actions.grid(row=5, column=0, sticky="ew")
-        for column in range(3):
-            actions.grid_columnconfigure(column, weight=1)
+            sample = self._button(quick, title, lambda c=command: self._sample(c))
+            sample.configure(bg=PANEL, fg="#9cd9fb", padx=6, pady=3, font=("Segoe UI", 10))
+            sample.pack(side="left", padx=(0, 5))
+        target = tk.Frame(box, bg=PANEL)
+        target.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(10, 6))
+        self._label(target, "App", 10, MUTED).pack(side="left", padx=(0, 8))
+        self.apps = ttk.Combobox(target, textvariable=self.target, width=13, postcommand=self._load_apps,
+                                 font=("Segoe UI", 10))
+        self.apps.pack(side="left", fill="x", expand=True, ipady=3)
+        self._label(target, "  Model", 10, MUTED).pack(side="left", padx=6)
+        tk.Label(target, textvariable=self.model_status, bg=PANEL, fg=GREEN, width=21,
+                 anchor="w", font=("Segoe UI", 10)).pack(side="left")
+        actions = tk.Frame(box, bg=PANEL)
+        actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(7, 4))
+        for i in range(3):
+            actions.columnconfigure(i, weight=1)
         self.fixture_button = self._button(actions, "Fixture preview", lambda: self._start("fixture"))
         self.fixture_button.grid(row=0, column=0, sticky="ew")
-        self.private_button = self._button(actions, "Private dry-run", lambda: self._start("private"), primary=True)
-        self.private_button.grid(row=0, column=1, sticky="ew", padx=8)
+        self.private_button = self._button(actions, "Private dry-run", lambda: self._start("private"))
+        self.private_button.grid(row=0, column=1, sticky="ew", padx=6)
         self.live_button = self._button(actions, "Run background", lambda: self._start("background"), danger=True)
         self.live_button.grid(row=0, column=2, sticky="ew")
-        self._button(actions, "Clear output", self._clear).grid(row=1, column=2, sticky="e", pady=(6, 0))
-        self._label(main, "Background can click or type in the selected app. Review a dry-run first. "
-                    "Live requires a new console approval; Esc twice stops Freefall.",
-                    9, AMBER, wraplength=560, justify="left").grid(row=6, column=0, sticky="w", pady=(10, 0))
+        self.hint = self._label(box, "", 9, MUTED, justify="left")
+        self.hint.grid(row=5, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
-        footer = tk.Frame(self, bg=BG, padx=22, pady=13)
-        footer.grid(row=2, column=0, sticky="ew")
-        tk.Label(footer, textvariable=self.status, bg=BG, fg=GREEN, font=("Segoe UI", 10)).pack(side="left")
+        bar = tk.Frame(self, bg=BG)
+        bar.grid(row=2, column=0, sticky="ew", pady=(10, 5))
+        self._label(bar, "Activity", 12, TEXT, BG, True).pack(side="left")
+        self._button(bar, "Clear", self._clear).pack(side="right")
+        self.view_button = self._button(bar, "Details", self._toggle_log)
+        self.view_button.pack(side="right", padx=6)
+        tk.Label(self, textvariable=self.status, bg=BG, fg=GREEN, font=("Segoe UI", 10),
+                 anchor="w", justify="left").grid(row=3, column=0, sticky="ew", pady=(0, 6))
+        activity = tk.Frame(self, bg=PANEL)
+        activity.grid(row=4, column=0, sticky="nsew")
+        activity.grid_columnconfigure(0, weight=1)
+        activity.grid_rowconfigure(0, weight=1)
+        self.recent = tk.Listbox(activity, bg=PANEL, fg=TEXT, bd=0, highlightthickness=0,
+                                 font=("Segoe UI", 10), height=3, width=20, activestyle="none",
+                                 exportselection=False)
+        self.recent.grid(row=0, column=0, sticky="nsew", padx=10, pady=8)
+        self.log = tk.Text(activity, bg=PANEL, fg=TEXT, bd=0, wrap="word", padx=10, pady=8,
+                           font=("Segoe UI", 10), height=3, width=20, state="disabled")
+        self.log.grid(row=0, column=0, sticky="nsew")
+        self.log.grid_remove()
+        self.scroll = tk.Scrollbar(activity, command=self.recent.yview)
+        self.scroll.grid(row=0, column=1, sticky="ns")
+        self.recent.configure(yscrollcommand=self.scroll.set)
+        self.showing_log = False
+        self._empty_history()
+        footer = tk.Frame(self, bg=BG)
+        footer.grid(row=5, column=0, sticky="ew", pady=(10, 0))
+        self.shortcut = self._label(footer, "", 9, MUTED, BG)
+        self.shortcut.pack(side="left")
+        self.check_button = self._button(footer, "Check connection", lambda: self._start("check"))
+        self.check_button.pack(side="right")
+        self.client_button = self._button(footer, "Client", self._browse)
+        self.client_button.pack(side="right", padx=6)
+        self._button(footer, "About", self._about).pack(side="right")
+        self.menu = tk.Menu(self, tearoff=False)
+        self.menu.add_command(label="Show LINN Assistant", command=self._show)
+        self.menu.add_command(label="Voice input", command=self._voice)
+        self.menu.add_command(label="Model settings", command=self._settings)
+        self.menu.add_separator()
+        self.menu.add_command(label="Quit", command=self._close)
+        self.update_idletasks()
+        self.minsize(max(self.winfo_reqwidth(), round(515 * self.scale_factor)), self.winfo_reqheight())
+        self.geometry(f"{max(self.winfo_reqwidth(), round(550 * self.scale_factor))}x"
+                      f"{max(self.winfo_reqheight(), round(565 * self.scale_factor))}")
+
+    def _sample(self, command):
+        self.task.set(command)
+        self.task_entry.focus_set()
+        self.task_entry.icursor("end")
+
+    def _load_apps(self):
+        choices = []
+        for name in app_names():
+            try:
+                choices.append(validate_background_target(name))
+            except ValueError:
+                continue
+        self.apps.configure(values=choices)
+
+    def _enter(self, _event=None):
+        self._start(preview_mode(self.profile))
+        return "break"
+
+    def _shell_status(self):
+        self.shortcut.configure(text="Ctrl + Alt + Space" if self.shell.hotkey else "Shortcut unavailable")
+        self.hide_button.configure(text="Hide" if self.shell.tray else "Minimize")
+
+    def _hide(self, _event=None):
+        if not self.running and self.grab_current() is None:
+            if self.shell.tray:
+                self.withdraw()
+            else:
+                self.iconify()
+        return "break"
+
+    def _show(self):
+        self.deiconify()
+        self.lift()
+        dialog = self.grab_current()
+        if dialog is None:
+            self.task_entry.focus_force()
+        else:
+            dialog.winfo_toplevel().lift()
+
+    def _shell_action(self, action):
+        self._shell_status()
+        if action == "refresh":
+            return
+        self._show()
+        if action == "menu" and self.grab_current() is None:
+            self.menu.tk_popup(*self.winfo_pointerxy())
+
+    def destroy(self):
+        if hasattr(self, "shell"):
+            self.shell.close()
+        super().destroy()
+
+    def _toggle_log(self):
+        self.showing_log = not self.showing_log
+        hide, show = (self.recent, self.log) if self.showing_log else (self.log, self.recent)
+        hide.configure(yscrollcommand="")
+        hide.grid_remove()
+        self.scroll.configure(command=show.yview)
+        show.configure(yscrollcommand=self.scroll.set)
+        show.grid()
+        self.view_button.configure(text="Recent" if self.showing_log else "Details")
+
+    def _empty_history(self):
+        self.recent.delete(0, "end")
+        self.recent.insert("end", "No tasks yet. Choose a sample above to get started.")
+        self.recent.itemconfigure(0, foreground=MUTED)
+        self.empty = True
+
+    def _remember(self, result):
+        if self.empty:
+            self.recent.delete(0, "end")
+            self.empty = False
+        app = self.active_spec.target if self.active_spec else ""
+        self.recent.insert(0, activity_line(strftime("%H:%M"), self.kind, app, result))
+        if self.recent.size() > 20:
+            self.recent.delete(20, "end")
+        self.recent.see(0)
 
     def _about(self) -> None:
         messagebox.showinfo("About LINN AI Assistant",
-                            "LINN AI Assistant — Windows Beta 0.2.0\n"
+                            "LINN AI Assistant — Windows Beta 0.3.0\n"
                             "Based on Freefall (MIT license).\n\n"
                             "Start with Check connection, then Fixture preview. "
                             "Select a screenshot-capable model for real dry-runs. "
@@ -410,6 +518,8 @@ class Desktop(tk.Tk):
             self._invalidate_preview()
             self.model_status.set("External brain · port 8765" if profile is None else profile.spec)
             self.live_button.configure(state="disabled")
+            self._busy(False)
+            self.status.set("Model changed. Review a new preview before live control.")
             self._append("Model setting changed. Any prior live review has been cleared.")
             key.set("")
             dialog.destroy()
@@ -434,6 +544,7 @@ class Desktop(tk.Tk):
     def _clear(self) -> None:
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
+        self._empty_history()
         self.log.configure(state="disabled")
 
     def _invalidate_preview(self, *_args) -> None:
@@ -450,7 +561,13 @@ class Desktop(tk.Tk):
 
     def _busy(self, running: bool) -> None:
         self.running = running
-        for button in (self.check_button, self.fixture_button, self.private_button, self.settings_button, self.voice_button):
+        demo = preview_mode(self.profile) == "fixture"
+        self.fixture_button.configure(bg=ACCENT if demo else INPUT)
+        self.private_button.configure(bg=INPUT if demo else ACCENT)
+        self.hint.configure(text=("Follow the console for real tasks. Press Esc twice to stop Freefall."
+                                  if running else "Enter previews a test image. Choose a real model for live control."
+                                  if demo else "Enter previews the selected app. Background requires fresh approval."))
+        for button in (self.client_button, self.hide_button, self.check_button, self.fixture_button, self.private_button, self.settings_button, self.voice_button):
             button.configure(state="disabled" if running else "normal")
         self.live_button.configure(state="normal" if self.preview is not None and not running and not (self.profile and self.profile.vendor == "fake") else "disabled")
 
@@ -553,14 +670,20 @@ class Desktop(tk.Tk):
         try:
             while True:
                 kind, value = self.events.get_nowait()
-                if kind == "line":
+                if kind == "shell":
+                    self._shell_action(value)
+                elif kind == "line":
                     self._append(value)
                 elif kind == "error":
+                    self._remember(None)
                     self._append("Error: " + value)
+                    if not self.showing_log:
+                        self._toggle_log()
                     self.status.set("Freefall could not start.")
                     self.active_spec = None
                     self._busy(False)
                 elif kind == "done":
+                    self._remember(value)
                     self._append(f"Freefall exited with code {value}.")
                     if value == 0 and self.kind == "private" and self.active_spec is not None:
                         try:
@@ -572,7 +695,7 @@ class Desktop(tk.Tk):
                     if self.preview is not None:
                         self.status.set("Dry-run exited. Review its output before running background.")
                     else:
-                        self.status.set("Ready" if value == 0 else f"Client exited with code {value}; check output.")
+                        self.status.set("Client exited. See Details or the task console." if value == 0 else f"Exit {value}. Check Details or the task console.")
                     self._busy(False)
         except queue.Empty:
             pass
