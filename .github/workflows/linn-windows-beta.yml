@@ -1,0 +1,87 @@
+# Build only on the fork's development branch. No release publication,
+# repository write access, secrets or real desktop input.
+name: LINN Windows Beta
+
+on:
+  push:
+    branches: [myanmar-windows]
+    paths:
+      - ".github/workflows/linn-windows-beta.yml"
+      - "clients/windows/**"
+      - "clients/core/**"
+      - "clients/Cargo.*"
+      - "src/freefall/**"
+      - "scripts/brain-lock-windows.txt"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linn-beta-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_TOOLCHAIN: "1.98.1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  windows-beta:
+    if: github.repository == 'premiumcoder/freefall' && github.ref == 'refs/heads/myanmar-windows'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+          architecture: x64
+      - name: Rust toolchain (upstream pin)
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --no-self-update
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Build separately identified LINN MSI
+        shell: pwsh
+        run: clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.1.0 -LinnBeta
+      - name: Launcher and Myanmar tests against packaged dependencies
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path .).Path
+          $site = Join-Path $root "clients\windows\packaging\out\stage\brain\python\Lib\site-packages"
+          $env:PYTHONPATH = "$root\src;$site"
+          Push-Location clients/windows
+          try {
+            python -m unittest test_desktop_gui.py test_brain_settings.py test_voice_input.py test_linn_packaging.py -v
+            if ($LASTEXITCODE -ne 0) { throw "Launcher tests failed" }
+          } finally {
+            Pop-Location
+          }
+          python -m unittest discover -s tests -p test_instant_myanmar.py -v
+          if ($LASTEXITCODE -ne 0) { throw "Myanmar tests failed" }
+          Remove-Item Env:PYTHONPATH
+      - name: Native owner-guard unit test
+        shell: pwsh
+        run: |
+          cargo test --locked --manifest-path clients/Cargo.toml -p freefall-windows --lib managed_owner_never_falls_back_even_when_port_is_gone
+          if ($LASTEXITCODE -ne 0) { throw "Native owner-guard test failed" }
+      - name: Install, check GUI and authenticated offline fixture, uninstall
+        shell: pwsh
+        run: clients/windows/packaging/check-linn-beta.ps1 -HostPython python -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
+      - name: Write the SHA-256 checksum
+        shell: pwsh
+        run: |
+          $path = "clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash.ToLowerInvariant()
+          Set-Content -Encoding ascii -LiteralPath "$path.sha256" -Value "$hash *LINN-AI-Assistant-0.1.0-x64.msi"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: LINN-AI-Assistant-Windows-Beta-x64
+          path: |
+            clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
+            clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi.sha256
+          if-no-files-found: error
+          retention-days: 14
