@@ -41,7 +41,7 @@ cd clients/windows
 py -3 -m unittest test_desktop_gui.py -v
 ```
 
-Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Voice recording, Drive mode and installer integration are not enabled.
+Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Drive mode and installer integration are not enabled. See the manual voice input section below for speech-to-text.
 
 ## Model settings (managed brain)
 
@@ -79,7 +79,7 @@ child when the task/console finishes. The native client must prove that
 brain's owner token before sending task data. If it stops or cannot be
 verified, there is no fallback to an existing or newly started brain.
 The managed config disables session logs, app notes and voice, retains
-confirmations, and uses the upstream local safety checker. Custom
+confirmations, and uses the upstream local safety checker. The separate manual voice dialog can transcribe a recording before a task starts; it never turns on the brain’s live microphone. Custom
 provider URLs, custom deciders and remote servers are not enabled in this
 preview. Hosted providers still receive accepted task text and selected
 app frames; do not use real sensitive data during tests. Local API servers
@@ -100,3 +100,74 @@ Native owner guard test: run `cargo test -p freefall-windows` from the
 Full native Windows build, GUI rendering, provider connectivity, real input,
 and installer integration must still be verified. The test suite does not
 send screen captures or use any paid API.
+
+
+## Myanmar voice input (manual push-to-talk preview)
+
+The task field now has **Voice input**. This dialog uses Freefall's own
+`audio.sources.mic_chunks`, `audio.utterance` and speech-to-text adapters.
+It is separate from the brain's Live mode. No wake word, always-listening,
+audio playback, or speech-to-execution is enabled.
+
+Install the fork in the **same full Python environment** that runs the GUI
+with its original optional microphone dependencies. From the repository
+root, if you are using a source install:
+
+```powershell
+py -3 -m pip install -e ".[voice]"
+py -3 clients/windows/desktop_gui.py
+```
+
+Windows microphone permission and a device supporting 16 kHz mono PCM16
+are required. Use the normal (not administrator) desktop. Select a speech
+service in the voice dialog:
+
+* **Local Whisper** (default): start a trusted multilingual Whisper server
+  on this PC at `http://127.0.0.1:8178/v1`. See the original project's
+  [local Whisper server setup](../../README.md#voice-that-stays-on-your-mac).
+  Use the Windows build of the server and a multilingual model, not an
+  English-only model. The existing Freefall adapter refuses non-loopback
+  URLs and HTTP redirects, ignores proxies, and sends no API key. No
+  speech model or server is bundled by this change.
+* **OpenAI transcription**: the existing Freefall
+  `openai:gpt-4o-mini-transcribe` speech adapter, on its default official
+  endpoint. Uses the current applied OpenAI profile key or the
+  `OPENAI_API_KEY` environment variable. It never reuses another
+  provider's key. This sends audio to OpenAI only after a separate
+  confirmation; it may incur API charges. ChatGPT subscription access alone
+  is not an API key. No cloud fallback from the local option.
+
+Select **Myanmar (မြန်မာ)** to pass language code `my` to either adapter,
+or choose English / auto detect. The model determines recognition quality;
+Burmese accuracy has not been measured in this preview.
+
+1. Select Voice input, choose service and language, then **Start recording**
+   and approve the microphone prompt.
+2. Press **Stop** or wait for the 15-second limit. Nothing is transmitted
+   while recording. Near-silent, invalid or too-short clips are rejected
+   with the upstream silence check. The clip stays in memory, not a WAV file.
+3. Choose **Transcribe** and approve the named destination. The mic is off.
+   **Discard / close** before transmission discards the recording; an
+   already sent request cannot be recalled.
+4. Review or edit the transcript and select **Use text**. This only inserts
+   a task instruction, clears any prior background review, and never
+   starts execution. The original Fixture / Private dry-run / Background
+   consent flow remains unchanged.
+
+Audio and typed credentials are not saved by the launcher. The selected
+desktop planner may still receive the approved task text and selected app
+frames during a later task; follow the existing disclosure and use test data.
+
+Run the offline tests from `clients/windows` after installing the fork:
+
+```powershell
+py -3 -m unittest test_desktop_gui.py test_brain_settings.py test_voice_input.py -v
+```
+
+Tests exercise the microphone generator lifecycle with in-memory chunks,
+silence/size bounds, Burmese transcript handling, the upstream local Whisper
+multipart request and language using mock HTTP, refusal of redirects,
+explicit hosted selection without using a real key, and manual review
+without auto-execution. Actual microphone hardware, real local/server
+recognition accuracy, hosted request credentials, visible Windows GUI and
+Windows native installer still need PC testing.

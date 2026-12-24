@@ -18,6 +18,7 @@ import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from voice_dialog import VoiceDialog
 from brain_settings import (BrainConnection, LOCAL_PROVIDERS, ModelProfile, PROVIDER_KEYS,
                             brain_environment, managed_brain, validate_profile)
 
@@ -177,6 +178,7 @@ class Desktop(tk.Tk):
         self.task = tk.StringVar()
         self.status = tk.StringVar(value="Choose the Freefall Windows executable to start.")
         self.profile: ModelProfile | None = None
+        self.voice_dialog: VoiceDialog | None = None
         self.profile_revision = 0
         self.model_status = tk.StringVar(value="External brain · port 8765")
         self.events: queue.Queue = queue.Queue()
@@ -269,8 +271,13 @@ class Desktop(tk.Tk):
         scrollbar = tk.Scrollbar(log_frame, command=self.log.yview)
         scrollbar.grid(row=0, column=1, sticky="ns")
         self.log.configure(yscrollcommand=scrollbar.set)
-        entry = self._entry(main, self.task)
-        entry.grid(row=4, column=0, sticky="ew", ipady=10, pady=(13, 8))
+        task_row = tk.Frame(main, bg=PANEL)
+        task_row.grid(row=4, column=0, sticky="ew", pady=(13, 8))
+        task_row.grid_columnconfigure(0, weight=1)
+        entry = self._entry(task_row, self.task)
+        entry.grid(row=0, column=0, sticky="ew", ipady=10)
+        self.voice_button = self._button(task_row, "Voice input", self._voice, primary=True)
+        self.voice_button.grid(row=0, column=1, padx=(8, 0), sticky="ns")
         entry.focus_set()
         actions = tk.Frame(main, bg=PANEL)
         actions.grid(row=5, column=0, sticky="ew")
@@ -289,8 +296,16 @@ class Desktop(tk.Tk):
         footer.grid(row=2, column=0, sticky="ew")
         tk.Label(footer, textvariable=self.status, bg=BG, fg=GREEN, font=("Segoe UI", 10)).pack(side="left")
 
+    def _voice(self) -> None:
+        if self.running or self.voice_dialog is not None:
+            return
+        if sys.platform != "win32":
+            messagebox.showerror("Windows required", "Voice input is part of the Windows preview.")
+            return
+        self.voice_dialog = VoiceDialog(self)
+
     def _settings(self) -> None:
-        if self.running:
+        if self.running or self.voice_dialog is not None:
             return
         dialog = tk.Toplevel(self)
         dialog.title("AI model settings")
@@ -395,12 +410,12 @@ class Desktop(tk.Tk):
 
     def _busy(self, running: bool) -> None:
         self.running = running
-        for button in (self.check_button, self.fixture_button, self.private_button, self.settings_button):
+        for button in (self.check_button, self.fixture_button, self.private_button, self.settings_button, self.voice_button):
             button.configure(state="disabled" if running else "normal")
         self.live_button.configure(state="normal" if self.preview is not None and not running and not (self.profile and self.profile.vendor == "fake") else "disabled")
 
     def _start(self, kind: str) -> None:
-        if self.running:
+        if self.running or self.voice_dialog is not None:
             return
         if sys.platform != "win32":
             messagebox.showerror("Windows required", "The native Freefall Windows client requires Windows.")
@@ -529,7 +544,9 @@ class Desktop(tk.Tk):
         self.after(100, self._poll)
 
     def _close(self) -> None:
-        if self.running:
+        if self.voice_dialog is not None:
+            self.voice_dialog._close()
+        elif self.running:
             messagebox.showinfo("Task running", "Wait for Freefall and its console to exit. In a real task, Esc twice stops Freefall; use a normal, non-elevated window.")
         else:
             self.destroy()
