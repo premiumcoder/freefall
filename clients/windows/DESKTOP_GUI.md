@@ -42,3 +42,61 @@ py -3 -m unittest test_desktop_gui.py -v
 ```
 
 Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Voice recording, Drive mode and installer integration are not enabled.
+
+## Model settings (managed brain)
+
+Select **Model settings** and choose either **external** (the original local
+port 8765 / existing brain configuration) or a managed provider:
+
+| Provider | Model ID |
+| --- | --- |
+| fake | demo (offline fixture only; live disabled) |
+| openai | exact screenshot-capable OpenAI model ID |
+| anthropic | exact screenshot-capable Anthropic model ID |
+| gemini | exact screenshot-capable Google model ID |
+| openrouter | exact vision-capable provider/model ID |
+| ollama | installed vision model name/tag; local default port 11434 |
+| lmstudio | loaded vision model ID; local default port 1234 |
+
+Hosted models require a key for that provider, entered in the masked field
+or inherited from the environment (the selected key only). Do not put keys
+into GitHub, command arguments, task text or a config file. Applying a
+profile keeps it in launcher memory for the current session; it is not a
+persistent credential store. Opening settings does not reveal the previous
+key. Blank key uses the environment; entering a previously typed key again
+may be necessary when editing. No API requests are made by applying settings.
+Hosted requests may be billed, and the model must support screenshots. The
+launcher does not verify model availability or credentials ahead of a task.
+
+Managed mode requires the **updated native Windows client from this fork**:
+the first argument `--require-owner-brain` is rejected by older binaries.
+It starts the fork's original Python brain using bundled Python where
+available, otherwise the same full Python environment used to start the GUI
+(with Freefall installed, e.g. source install according to upstream setup).
+For each check/fixture/private/live task, the launcher starts an isolated,
+temporary loopback brain, selects the requested provider, and stops the
+child when the task/console finishes. The native client must prove that
+brain's owner token before sending task data. If it stops or cannot be
+verified, there is no fallback to an existing or newly started brain.
+The managed config disables session logs, app notes and voice, retains
+confirmations, and uses the upstream local safety checker. Custom
+provider URLs, custom deciders and remote servers are not enabled in this
+preview. Hosted providers still receive accepted task text and selected
+app frames; do not use real sensitive data during tests. Local API servers
+must be started separately. Use **Check connection** before **Fixture
+preview**; the connection check tests the brain handshake, not model
+credentials or capability. Model changes invalidate previously reviewed
+background scope. External mode keeps upstream configuration and behavior;
+the launcher does not set its model or keys.
+
+Offline tests (no real provider requests):
+```powershell
+cd clients/windows
+py -3 -m unittest test_desktop_gui.py test_brain_settings.py -v
+```
+
+Native owner guard test: run `cargo test -p freefall-windows` from the
+`clients` Rust workspace (see original README for build prerequisites).
+Full native Windows build, GUI rendering, provider connectivity, real input,
+and installer integration must still be verified. The test suite does not
+send screen captures or use any paid API.

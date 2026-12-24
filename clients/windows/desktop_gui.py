@@ -5,7 +5,9 @@ This source launcher requires full Python with Tk; it is not part of the MSI.
 """
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
+import os
 import pathlib
 import queue
 import re
@@ -14,7 +16,10 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
+
+from brain_settings import (BrainConnection, LOCAL_PROVIDERS, ModelProfile, PROVIDER_KEYS,
+                            brain_environment, managed_brain, validate_profile)
 
 
 CLIENT_NAME = "freefall-windows.exe"
@@ -78,6 +83,7 @@ class TaskSpec:
     executable: str
     text: str
     target: str
+    profile_revision: int = 0
 
 
 def validate_background_target(value: str) -> str:
@@ -92,12 +98,20 @@ def preview_matches(preview: TaskSpec | None, requested: TaskSpec) -> bool:
     return preview is not None and preview == requested
 
 
-def client_command(executable: str, kind: str, text: str = "", target: str = "") -> list[str]:
+def client_command(executable: str, kind: str, text: str = "", target: str = "",
+                   *, brain: str = BRAIN, managed: bool = False) -> list[str]:
     """Use the upstream CLI; background is explicit, app-scoped and never drive."""
     if kind not in {"check", "fixture", "private", "background"}:
         raise ValueError("Unsupported task mode.")
     mode = "background" if kind == "background" else "dry-run"
-    args = [executable, "--brain", BRAIN, "--mode", mode, "--seconds", str(TIMEOUT_SECONDS)]
+    if managed:
+        match = re.fullmatch(r"ws://127\.0\.0\.1:([0-9]{1,5})/v1/session", brain)
+        if match is None or not 1 <= int(match[1]) <= 65535:
+            raise ValueError("Managed brain must use an exact loopback WebSocket URL.")
+    elif brain != BRAIN:
+        raise ValueError("External brain must use the original local endpoint.")
+    args = [executable, *(["--require-owner-brain"] if managed else []),
+            "--brain", brain, "--mode", mode, "--seconds", str(TIMEOUT_SECONDS)]
     if kind == "check":
         return [*args, "--fake"]
     text = validate_task(text)
@@ -107,12 +121,16 @@ def client_command(executable: str, kind: str, text: str = "", target: str = "")
     return [*args, "--private", target, "--text", text]
 
 
-def console_task(kind: str, executable: str, text: str, target: str) -> int:
+def console_task(kind: str, executable: str, text: str, target: str,
+                 brain: str = BRAIN, connection: str = "external") -> int:
     """Keep upstream terminal consent; background additionally needs a fresh RUN."""
     try:
         if kind not in {"private", "background"}:
             raise ValueError("Unsupported real console mode.")
-        args = client_command(str(validate_executable(executable)), kind, text, target)
+        if connection not in {"managed", "external"}:
+            raise ValueError("Unsupported brain connection.")
+        args = client_command(str(validate_executable(executable)), kind, text, target,
+                              brain=brain, managed=connection == "managed")
         if kind == "background":
             if not sys.stdin.isatty():
                 raise PermissionError("Live control requires an interactive console.")
@@ -151,13 +169,16 @@ class Desktop(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("LINN AI Assistant | Freefall Windows preview")
-        self.geometry("1050x690")
-        self.minsize(850, 635)
+        self.geometry("1050x750")
+        self.minsize(850, 710)
         self.configure(bg=BG)
         self.client_path = tk.StringVar(value=find_client())
         self.target = tk.StringVar(value="notepad")
         self.task = tk.StringVar()
         self.status = tk.StringVar(value="Choose the Freefall Windows executable to start.")
+        self.profile: ModelProfile | None = None
+        self.profile_revision = 0
+        self.model_status = tk.StringVar(value="External brain · port 8765")
         self.events: queue.Queue = queue.Queue()
         self.running = False
         self.kind = ""
@@ -218,8 +239,13 @@ class Desktop(tk.Tk):
         self._label(sidebar, "Executable name: notepad, msedge.exe", 8, MUTED, wraplength=210, justify="left").pack(
             anchor="w"
         )
-        self._label(sidebar, "Local brain · port 8765\nApp-scoped control\nOriginal Freefall consent", 10, GREEN,
-                    justify="left").pack(anchor="w", pady=20)
+        self._label(sidebar, "AI MODEL", 9, MUTED, PANEL, True).pack(anchor="w", pady=(18, 5))
+        tk.Label(sidebar, textvariable=self.model_status, bg=PANEL, fg=GREEN,
+                 font=("Segoe UI", 10), wraplength=210, justify="left").pack(anchor="w")
+        self.settings_button = self._button(sidebar, "Model settings", self._settings)
+        self.settings_button.pack(fill="x", pady=(8, 0))
+        self._label(sidebar, "App-scoped control\nOriginal Freefall consent", 10, MUTED,
+                    justify="left").pack(anchor="w", pady=13)
 
         main = tk.Frame(body, bg=PANEL, padx=18, pady=17)
         main.grid(row=0, column=1, sticky="nsew")
@@ -263,6 +289,81 @@ class Desktop(tk.Tk):
         footer.grid(row=2, column=0, sticky="ew")
         tk.Label(footer, textvariable=self.status, bg=BG, fg=GREEN, font=("Segoe UI", 10)).pack(side="left")
 
+    def _settings(self) -> None:
+        if self.running:
+            return
+        dialog = tk.Toplevel(self)
+        dialog.title("AI model settings")
+        dialog.configure(bg=PANEL, padx=22, pady=18)
+        dialog.resizable(False, False)
+        dialog.transient(self)
+        dialog.grab_set()
+        vendor = tk.StringVar(value=self.profile.vendor if self.profile else "external")
+        model = tk.StringVar(value=self.profile.model if self.profile else "")
+        # Never pre-fill an existing secret in a new window.
+        key = tk.StringVar()
+        self._label(dialog, "Connection / provider", 13, TEXT, PANEL, True).pack(anchor="w")
+        providers = ttk.Combobox(dialog, textvariable=vendor, state="readonly",
+                                 values=("external", *PROVIDER_KEYS), width=35)
+        providers.pack(fill="x", pady=(7, 12))
+        self._label(dialog, "Model ID", 10, MUTED).pack(anchor="w")
+        model_entry = self._entry(dialog, model, width=44)
+        model_entry.pack(fill="x", ipady=7, pady=(5, 12))
+        self._label(dialog, "API key (optional if already in environment)", 10, MUTED).pack(anchor="w")
+        key_entry = self._entry(dialog, key, width=44, show="•")
+        key_entry.pack(fill="x", ipady=7, pady=(5, 10))
+        help_text = tk.StringVar()
+        tk.Label(dialog, textvariable=help_text, bg=PANEL, fg=MUTED, font=("Segoe UI", 10),
+                 wraplength=410, justify="left").pack(anchor="w")
+        self._label(dialog, "Managed: one verified local brain per task. Local safety checker, voice off. "
+                    "Model must support screenshots. No key or profile is saved.", 9, AMBER,
+                    wraplength=410, justify="left").pack(anchor="w", pady=(16, 12))
+
+        def refresh(*_args):
+            choice = vendor.get()
+            key.set("")
+            if choice == "fake":
+                model.set("demo")
+            model_entry.configure(state="disabled" if choice in {"external", "fake"} else "normal")
+            key_entry.configure(state="disabled" if choice == "external" or choice in LOCAL_PROVIDERS else "normal")
+            if choice == "external":
+                help_text.set("Use existing Freefall configuration on port 8765. Model and keys are managed outside this launcher.")
+            elif choice == "fake":
+                help_text.set("Offline fixture/demo planner. Live background control is disabled for this provider.")
+            elif choice in LOCAL_PROVIDERS:
+                help_text.set("Start the chosen local model server first. Default Freefall loopback endpoint; no API key.")
+            else:
+                help_text.set("Hosted model; task text and app screenshots may be sent to the selected provider. "
+                              "Blank key uses the environment (not a previously typed key).")
+        providers.bind("<<ComboboxSelected>>", refresh)
+        refresh()
+
+        def save():
+            try:
+                profile = None if vendor.get() == "external" else validate_profile(vendor.get(), model.get(), key.get())
+                if profile is not None:
+                    # Validate credentials without saving or making a request.
+                    env = brain_environment(profile, "validation-only", os.environ)
+                    aliases = PROVIDER_KEYS[profile.vendor]
+                    if aliases:
+                        profile = ModelProfile(profile.vendor, profile.model, env[aliases[0]])
+            except ValueError as exc:
+                messagebox.showerror("Invalid profile", str(exc), parent=dialog)
+                return
+            self.profile = profile
+            self.profile_revision += 1
+            self._invalidate_preview()
+            self.model_status.set("External brain · port 8765" if profile is None else profile.spec)
+            self.live_button.configure(state="disabled")
+            self._append("Model setting changed. Any prior live review has been cleared.")
+            key.set("")
+            dialog.destroy()
+
+        buttons = tk.Frame(dialog, bg=PANEL)
+        buttons.pack(fill="x")
+        self._button(buttons, "Apply for this session", save, primary=True).pack(side="right")
+        self._button(buttons, "Cancel", dialog.destroy).pack(side="right", padx=(0, 7))
+
     def _browse(self) -> None:
         name = filedialog.askopenfilename(title="Select the original Freefall Windows client",
                                           filetypes=[("Freefall executable", CLIENT_NAME)])
@@ -289,13 +390,14 @@ class Desktop(tk.Tk):
             str(validate_executable(self.client_path.get())),
             validate_task(self.task.get()),
             validate_target(self.target.get()),
+            self.profile_revision,
         )
 
     def _busy(self, running: bool) -> None:
         self.running = running
-        for button in (self.check_button, self.fixture_button, self.private_button):
+        for button in (self.check_button, self.fixture_button, self.private_button, self.settings_button):
             button.configure(state="disabled" if running else "normal")
-        self.live_button.configure(state="normal" if self.preview is not None and not running else "disabled")
+        self.live_button.configure(state="normal" if self.preview is not None and not running and not (self.profile and self.profile.vendor == "fake") else "disabled")
 
     def _start(self, kind: str) -> None:
         if self.running:
@@ -309,29 +411,38 @@ class Desktop(tk.Tk):
                 executable,
                 validate_task(self.task.get()),
                 validate_target(self.target.get()) if kind in {"private", "background"} else "",
+                self.profile_revision,
             )
-            args = client_command(executable, kind, spec.text if spec else "", spec.target if spec else "")
+            profile = self.profile
+            if profile is not None:
+                brain_environment(profile, "validation-only", os.environ)
+            if kind == "background" and profile is not None and profile.vendor == "fake":
+                raise ValueError("The fake demo planner cannot run live background tasks.")
+            # Validate the task before launching a brain.
+            client_command(executable, kind, spec.text if spec else "", spec.target if spec else "")
             if kind == "background" and (spec is None or not preview_matches(self.preview, spec)):
                 raise ValueError("Run a private dry-run for this exact app and task first.")
         except (OSError, ValueError) as exc:
             messagebox.showerror("Setup or review required", str(exc))
             return
+        recipient = ("the existing Freefall brain (check its configuration)" if profile is None
+                     else profile.spec + (" (local/default endpoint)" if profile.vendor in LOCAL_PROVIDERS else " (hosted)"))
         if kind == "fixture" and not messagebox.askyesno(
             "Fixture preview",
-            "Freefall will send your task text and a synthetic frame to the configured brain. "
+            f"Freefall will send your task text and a synthetic frame via {recipient}. "
             "The selected model may be hosted. No real screen capture or input. Continue?",
         ):
             return
         if kind == "private" and not messagebox.askyesno(
             "Private app dry-run",
-            f"App: {spec.target}\nTask: {spec.text}\n\n"
+            f"App: {spec.target}\nTask: {spec.text}\nModel: {recipient}\n\n"
             "A dry-run may send an app screenshot and task text to the configured model; it does not click or type. "
             "If the recipient set is new, Freefall asks before capture. Continue?",
         ):
             return
         if kind == "background" and not messagebox.askyesno(
             "Approve one live background task",
-            f"App: {spec.target}\nTask: {spec.text}\n\n"
+            f"App: {spec.target}\nTask: {spec.text}\nModel: {recipient}\n\n"
             "Confirm you reviewed the dry-run output. This may click or type in this app; "
             "the model may re-plan, and its actions may have real consequences. "
             "Freefall keeps its original safety gate. Type RUN in the new console to start. Continue?",
@@ -348,31 +459,40 @@ class Desktop(tk.Tk):
         self._append("\n" + {"check": "Checking connection (no screen sent)", "fixture": "Fixture preview",
                               "private": "Private dry-run — see the Freefall console",
                               "background": "Live background request — confirm in the Freefall console"}[kind])
-        if kind in {"private", "background"}:
-            # The upstream consent gate refuses redirected stdin. Use a new real
-            # Windows console; pass no --yes and leave the disclosure to Freefall.
-            python = pathlib.Path(sys.executable)
-            if python.name.casefold() == "pythonw.exe":
-                python = python.with_name("python.exe")
-            args = [str(python), str(pathlib.Path(__file__).resolve()), "--console-task", kind,
-                    spec.executable, spec.text, spec.target]
-
         def run() -> None:
             try:
-                if kind in {"private", "background"}:
-                    self.process = subprocess.Popen(args, shell=False, creationflags=subprocess.CREATE_NEW_CONSOLE)
-                    code = self.process.wait()
-                else:
-                    with subprocess.Popen(args, shell=False, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                          stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
-                                          creationflags=subprocess.CREATE_NO_WINDOW) as child:
-                        self.process = child
-                        assert child.stdout is not None
-                        for line in child.stdout:
-                            self.events.put(("line", line))
-                        code = child.wait()
+                # One managed brain per task. Its key is only in that child's
+                # environment. The console and Rust client receive just the
+                # loopback endpoint and owner proof environment.
+                context = managed_brain(profile, executable) if profile is not None else nullcontext(
+                    BrainConnection(BRAIN, dict(os.environ)))
+                with context as conn:
+                    args = client_command(executable, kind, spec.text if spec else "",
+                                          spec.target if spec else "", brain=conn.url,
+                                          managed=profile is not None)
+                    if kind in {"private", "background"}:
+                        python = pathlib.Path(sys.executable)
+                        if python.name.casefold() == "pythonw.exe":
+                            python = python.with_name("python.exe")
+                        args = [str(python), str(pathlib.Path(__file__).resolve()), "--console-task", kind,
+                                spec.executable, spec.text, spec.target, conn.url,
+                                "managed" if profile is not None else "external"]
+                        self.process = subprocess.Popen(args, shell=False, env=conn.env,
+                                                        creationflags=subprocess.CREATE_NEW_CONSOLE)
+                        code = self.process.wait()
+                    else:
+                        with subprocess.Popen(args, shell=False, env=conn.env, stdin=subprocess.DEVNULL,
+                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                              encoding="utf-8", errors="replace",
+                                              creationflags=subprocess.CREATE_NO_WINDOW) as child:
+                            self.process = child
+                            assert child.stdout is not None
+                            for line in child.stdout:
+                                self.events.put(("line", line.replace(profile.key, "[redacted]")
+                                                 if profile is not None and profile.key else line))
+                            code = child.wait()
                 self.events.put(("done", code))
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
                 self.events.put(("error", str(exc)))
             finally:
                 self.process = None
@@ -416,7 +536,7 @@ class Desktop(tk.Tk):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 6 and sys.argv[1] == "--console-task":
+    if len(sys.argv) in {6, 8} and sys.argv[1] == "--console-task":
         sys.exit(console_task(*sys.argv[2:]))
     if len(sys.argv) != 1:
         sys.exit("Usage: python desktop_gui.py")
