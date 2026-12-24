@@ -61,7 +61,13 @@ pub fn disclosure(a: &Args) -> String {
 /// The binary: `--fake` runs the fake backends on any OS; otherwise the real
 /// Windows backends (Windows only).
 pub fn main() -> i32 {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // The GUI puts the opt-in flag first. Older binaries reject it rather
+    // than accidentally running a task against a differently configured brain.
+    let require_owner = args.first().map(String::as_str) == Some("--require-owner-brain");
+    if require_owner {
+        args.remove(0);
+    }
     let a = match runner::parse_args(&args) {
         Ok(a) => a,
         Err(e) => {
@@ -69,6 +75,12 @@ pub fn main() -> i32 {
             return 2;
         }
     };
+    if require_owner {
+        if let Err(e) = brain::require_owner(&a.brain) {
+            eprintln!("{e}");
+            return 2;
+        }
+    }
     let print = |line: String| println!("{line}");
     let result = if a.fake {
         // --fake never starts a brain: it is the Start menu entry's check
@@ -76,16 +88,20 @@ pub fn main() -> i32 {
         let backends = fakes::backends(a.private.as_ref().map(|_| FAKE_TARGET)).0;
         runner::run_with_output(CLIENT_NAME, &a, backends, RunHooks::fake(), print).map_err(explain)
     } else {
-        run_real(&a, print)
+        run_real(&a, print, require_owner)
     };
     runner::exit_code(result)
 }
 
 /// A real run, with the bundled brain started first when none listens
 /// (public #1213), before anything is shared.
-fn run_real(a: &Args, print: impl FnMut(String)) -> Result<(), String> {
+fn run_real(a: &Args, print: impl FnMut(String), require_owner: bool) -> Result<(), String> {
     let exe = std::env::current_exe().unwrap_or_default();
-    let ensured = brain::ensure(&a.brain, &exe, brain::START_WAIT)?;
+    let ensured = if require_owner {
+        brain::require_owner(&a.brain)?
+    } else {
+        brain::ensure(&a.brain, &exe, brain::START_WAIT)?
+    };
     let mut started = ensured.started;
     if let Some(b) = &started {
         for note in b.notes() {

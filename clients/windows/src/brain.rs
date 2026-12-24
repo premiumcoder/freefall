@@ -215,6 +215,23 @@ pub fn ensure(url: &str, exe: &Path, wait: Duration) -> Result<Ensured, String> 
     ensure_with(url, exe, wait, owner::from_env(url))
 }
 
+/// A managed launcher supplied the exact endpoint and its owner token.
+/// Never start another brain or move to another port if this one is gone.
+/// The normal session handshake proves the token before capture.
+pub fn require_owner(url: &str) -> Result<Ensured, String> {
+    require_owner_with(url, owner::from_env(url))
+}
+
+fn require_owner_with(url: &str, token: Option<String>) -> Result<Ensured, String> {
+    freefall_client_core::transport::loopback_addr(url)?;
+    let token = token.ok_or_else(|| "managed brain owner token missing or not bound to this URL".to_string())?;
+    Ok(Ensured {
+        started: None,
+        url: url.to_string(),
+        owner_token: Some(token),
+    })
+}
+
 /// [`ensure`] with the launcher's token for `url` (None: no launcher).
 pub fn ensure_with(url: &str, exe: &Path, wait: Duration, launcher: Option<String>) -> Result<Ensured, String> {
     let unverified = || Ensured {
@@ -343,6 +360,18 @@ mod tests {
         let gone = "ws://127.0.0.1:1/v1/session";
         let ensured = ensure_with(gone, exe, START_WAIT, token).unwrap();
         assert!(ensured.started.is_none() && ensured.owner_token.is_none());
+    }
+
+    #[test]
+    fn managed_owner_never_falls_back_even_when_port_is_gone() {
+        let url = "ws://127.0.0.1:1/v1/session";
+        assert!(require_owner_with(url, None).is_err());
+        let token = Some("a".repeat(64));
+        let ensured = require_owner_with(url, token.clone()).unwrap();
+        assert_eq!(ensured.url, url);
+        assert_eq!(ensured.owner_token, token);
+        assert!(ensured.started.is_none());
+        assert!(require_owner_with("ws://example.com:8765/v1/session", token).is_err());
     }
 
     #[test]
