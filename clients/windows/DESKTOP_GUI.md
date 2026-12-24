@@ -1,6 +1,6 @@
 # LINN AI Assistant — optional Freefall Windows desktop preview
 
-A new native Tk launcher for the **original** Freefall Windows Rust client and Python brain. The original Freefall license, safety gate, privacy controls, owner handshake, protocol and command implementation remain unchanged. This preview is an additional source-only interface, not a replacement AI engine or a new MSI.
+A new native Tk launcher for the **original** Freefall Windows Rust client and Python brain. The original Freefall license, safety gate, privacy controls, owner handshake, protocol and command implementation remain unchanged. This preview is an additional interface, not a replacement AI engine. The optional separate LINN Beta MSI recipe below installs the launcher with the native Freefall runtime.
 
 ## Launch on a Windows test PC
 
@@ -41,7 +41,7 @@ cd clients/windows
 py -3 -m unittest test_desktop_gui.py -v
 ```
 
-Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Drive mode and installer integration are not enabled. See the manual voice input section below for speech-to-text.
+Offline unit tests check command construction, capture scoping, default dry-run, no consent bypass, user text as a single argument, input validation, exact preview scope, blocklisted targets, and mocked interactive live approval. No test sends real input. Real Windows GUI display, native client execution, live background behavior, Escape stopping and disclosure rendering must still be validated on a Windows test PC. Drive mode is not enabled. See the manual voice input and LINN Beta installation sections below.
 
 ## Model settings (managed brain)
 
@@ -97,8 +97,7 @@ py -3 -m unittest test_desktop_gui.py test_brain_settings.py -v
 
 Native owner guard test: run `cargo test -p freefall-windows` from the
 `clients` Rust workspace (see original README for build prerequisites).
-Full native Windows build, GUI rendering, provider connectivity, real input,
-and installer integration must still be verified. The test suite does not
+Full native Windows build, GUI rendering, provider connectivity and real input still need verification; the separate Beta build and smoke-check recipe below does not certify a real Windows desktop task. The test suite does not
 send screen captures or use any paid API.
 
 
@@ -170,4 +169,73 @@ multipart request and language using mock HTTP, refusal of redirects,
 explicit hosted selection without using a real key, and manual review
 without auto-execution. Actual microphone hardware, real local/server
 recognition accuracy, hosted request credentials, visible Windows GUI and
-Windows native installer still need PC testing.
+Windows native installer still need testing.
+
+
+## LINN AI Assistant Beta 0.1.0 — Windows x64 installer
+
+This is a separate **opt-in** installer recipe, not an upstream Freefall
+release or a signed production build. It retains the upstream build's pinned
+native client, verified embedded Python download, hash-locked dependencies,
+license, and packaging checks. The LINN MSI has a distinct product name,
+UpgradeCode, Program Files folder and Start menu shortcut. It does not change
+machine PATH or replace the upstream Freefall MSI. The default upstream
+packaging command remains unchanged.
+
+**Prerequisite for the GUI:** install full official CPython **3.13 x64**
+with Tcl/Tk and the Python Launcher (`py.exe`). The separate embedded Python
+included with Freefall is not a full Tk distribution. After installing the
+LINN MSI, the Start menu entry **LINN AI Assistant Beta** opens its own
+installed GUI and selects the packaged native client, not an unrelated
+PATH binary. The GUI starts in the offline fake:demo profile by default.
+Check the connection and run a Fixture preview (no real input) first.
+Use Model settings for real supported models.
+
+The launcher uses the bundled brain's installed Freefall package and
+dependencies for the GUI voice/STT adapters. For microphone recording,
+install the pinned optional microphone dependency into the full Python
+environment (not its user-site directory; isolated mode ignores it):
+
+```powershell
+py -3.13 -m pip install sounddevice==0.5.6
+py -3.13 -I -c "import tkinter, sounddevice; print('voice dependencies available')"
+```
+
+Local Whisper requires its separate multilingual server/model, as above.
+The default text demo does not need these audio extras. No installer or
+startup script automatically installs Python, audio dependencies, model
+weights, downloads executable code, requests administrative execution on
+launch, or supplies API credentials. MSI installation itself is per-machine
+and needs normal Windows installer approval. The background review and
+owner-verified brain protections are unchanged.
+
+Build from the fork on a Windows x64 developer machine (full CPython 3.13,
+Rust and .NET build prerequisites from the original Windows README):
+
+```powershell
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.1.0 -LinnBeta
+```
+
+Expected output after a successful build:
+`clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi`.
+On a **disposable clean Windows runner only**, validate with:
+
+```powershell
+pwsh clients/windows/packaging/check-linn-beta.ps1 -HostPython python -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.1.0-x64.msi
+```
+
+The check installs the MSI, verifies Apps & features, Start menu target,
+required files, and unchanged machine PATH, initializes the installed Tk
+GUI in offline demo mode, verifies an authenticated native connection
+(no screen) and a synthetic fixture task, then uninstalls it. The workflow
+`.github/workflows/linn-windows-beta.yml` is scoped to the
+`premiumcoder/freefall` fork's `myanmar-windows` branch, uses pinned actions
+and a read-only token, and uploads the MSI and SHA-256 only after checks pass
+(no release publication). GitHub Actions must be enabled in the fork; the
+workflow is triggered by relevant branch pushes. A recipe or commit alone
+is not evidence of a built or tested MSI.
+
+The beta has a text-branded layout, not an official LINN logo asset.
+System tray, wake word, always-on listening, bundled full GUI Python,
+code signing, and production Windows/live/voice validation are not part of
+this build.

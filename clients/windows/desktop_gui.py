@@ -1,7 +1,7 @@
 """Optional Windows-first graphical launcher for the original Freefall client.
 
 The client and brain still own capture, planning, consent and execution.
-This source launcher requires full Python with Tk; it is not part of the MSI.
+Requires full Python with Tk. The optional LINN Beta MSI installs this source launcher alongside the native client and bundled brain.
 """
 from __future__ import annotations
 
@@ -158,7 +158,20 @@ def console_task(kind: str, executable: str, text: str, target: str,
     return code
 
 
+def packaged_client(gui_dir: pathlib.Path | None = None) -> pathlib.Path | None:
+    """Prefer the private MSI binary over an unrelated Freefall on PATH."""
+    gui = gui_dir or pathlib.Path(__file__).resolve().parent
+    client = gui.parent / "bin" / CLIENT_NAME
+    bootstrap = gui / "linn_bootstrap.py"
+    if bootstrap.is_file() and client.is_file():
+        return client
+    return None
+
+
 def find_client() -> str:
+    installed = packaged_client()
+    if installed is not None:
+        return str(installed)
     workspace = pathlib.Path(__file__).resolve().parent.parent
     path = workspace / "target" / "release" / CLIENT_NAME
     if path.is_file():
@@ -166,21 +179,34 @@ def find_client() -> str:
     return shutil.which(CLIENT_NAME) or ""
 
 
+def console_helper_command(kind: str, spec: TaskSpec, brain: str, managed: bool) -> list[str]:
+    python = pathlib.Path(sys.executable)
+    if python.name.casefold() == "pythonw.exe":
+        python = python.with_name("python.exe")
+    gui = pathlib.Path(__file__).resolve().parent
+    loader = gui / "linn_bootstrap.py"
+    args = [str(python), "-I", "-B", str(loader)] if loader.is_file() else [str(python), str(gui / "desktop_gui.py")]
+    return [*args, "--console-task", kind, spec.executable, spec.text, spec.target,
+            brain, "managed" if managed else "external"]
+
+
 class Desktop(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
-        self.title("LINN AI Assistant | Freefall Windows preview")
-        self.geometry("1050x750")
+        self.title("LINN AI Assistant | Windows Beta")
+        self.geometry("1080x750")
         self.minsize(850, 710)
         self.configure(bg=BG)
         self.client_path = tk.StringVar(value=find_client())
         self.target = tk.StringVar(value="notepad")
         self.task = tk.StringVar()
-        self.status = tk.StringVar(value="Choose the Freefall Windows executable to start.")
-        self.profile: ModelProfile | None = None
+        installed = packaged_client() is not None
+        self.status = tk.StringVar(value="Offline demo ready for connection check." if installed
+                                   else "Choose the Freefall Windows executable to start.")
+        self.profile: ModelProfile | None = ModelProfile("fake", "demo") if installed else None
         self.voice_dialog: VoiceDialog | None = None
         self.profile_revision = 0
-        self.model_status = tk.StringVar(value="External brain · port 8765")
+        self.model_status = tk.StringVar(value="fake:demo · offline" if installed else "External brain · port 8765")
         self.events: queue.Queue = queue.Queue()
         self.running = False
         self.kind = ""
@@ -220,7 +246,7 @@ class Desktop(tk.Tk):
         header.grid(row=0, column=0, sticky="ew")
         self._label(header, "LINN", 24, "#8cbdff", BG, True).pack(side="left")
         self._label(header, "  AI Assistant", 19, TEXT, BG, True).pack(side="left")
-        self._label(header, "POWERED BY FREEFALL  /  WINDOWS PREVIEW", 9, MUTED, BG, True).pack(side="right")
+        self._label(header, "Freefall engine · Windows Beta", 10, MUTED, BG).pack(side="right")
 
         body = tk.Frame(self, bg=BG, padx=22)
         body.grid(row=1, column=0, sticky="nsew")
@@ -248,6 +274,7 @@ class Desktop(tk.Tk):
         self.settings_button.pack(fill="x", pady=(8, 0))
         self._label(sidebar, "App-scoped control\nOriginal Freefall consent", 10, MUTED,
                     justify="left").pack(anchor="w", pady=13)
+        self._button(sidebar, "About / setup", self._about).pack(fill="x", pady=(2, 0))
 
         main = tk.Frame(body, bg=PANEL, padx=18, pady=17)
         main.grid(row=0, column=1, sticky="nsew")
@@ -281,13 +308,15 @@ class Desktop(tk.Tk):
         entry.focus_set()
         actions = tk.Frame(main, bg=PANEL)
         actions.grid(row=5, column=0, sticky="ew")
+        for column in range(3):
+            actions.grid_columnconfigure(column, weight=1)
         self.fixture_button = self._button(actions, "Fixture preview", lambda: self._start("fixture"))
-        self.fixture_button.pack(side="left")
+        self.fixture_button.grid(row=0, column=0, sticky="ew")
         self.private_button = self._button(actions, "Private dry-run", lambda: self._start("private"), primary=True)
-        self.private_button.pack(side="left", padx=(8, 0))
+        self.private_button.grid(row=0, column=1, sticky="ew", padx=8)
         self.live_button = self._button(actions, "Run background", lambda: self._start("background"), danger=True)
-        self.live_button.pack(side="left", padx=(8, 0))
-        self._button(actions, "Clear output", self._clear).pack(side="right")
+        self.live_button.grid(row=0, column=2, sticky="ew")
+        self._button(actions, "Clear output", self._clear).grid(row=1, column=2, sticky="e", pady=(6, 0))
         self._label(main, "Background can click or type in the selected app. Review a dry-run first. "
                     "Live requires a new console approval; Esc twice stops Freefall.",
                     9, AMBER, wraplength=560, justify="left").grid(row=6, column=0, sticky="w", pady=(10, 0))
@@ -295,6 +324,17 @@ class Desktop(tk.Tk):
         footer = tk.Frame(self, bg=BG, padx=22, pady=13)
         footer.grid(row=2, column=0, sticky="ew")
         tk.Label(footer, textvariable=self.status, bg=BG, fg=GREEN, font=("Segoe UI", 10)).pack(side="left")
+
+    def _about(self) -> None:
+        messagebox.showinfo("About LINN AI Assistant",
+                            "LINN AI Assistant — Windows Beta 0.1\n"
+                            "Based on Freefall (MIT license).\n\n"
+                            "Start with Check connection, then Fixture preview. "
+                            "Select a screenshot-capable model for real dry-runs. "
+                            "Background requires an exact reviewed task and new approval.\n\n"
+                            "Voice input requires the optional microphone dependency. "
+                            "See the installed Desktop GUI setup guide for details.",
+                            parent=self)
 
     def _voice(self) -> None:
         if self.running or self.voice_dialog is not None:
@@ -486,12 +526,7 @@ class Desktop(tk.Tk):
                                           spec.target if spec else "", brain=conn.url,
                                           managed=profile is not None)
                     if kind in {"private", "background"}:
-                        python = pathlib.Path(sys.executable)
-                        if python.name.casefold() == "pythonw.exe":
-                            python = python.with_name("python.exe")
-                        args = [str(python), str(pathlib.Path(__file__).resolve()), "--console-task", kind,
-                                spec.executable, spec.text, spec.target, conn.url,
-                                "managed" if profile is not None else "external"]
+                        args = console_helper_command(kind, spec, conn.url, profile is not None)
                         self.process = subprocess.Popen(args, shell=False, env=conn.env,
                                                         creationflags=subprocess.CREATE_NEW_CONSOLE)
                         code = self.process.wait()
@@ -552,9 +587,15 @@ class Desktop(tk.Tk):
             self.destroy()
 
 
-if __name__ == "__main__":
+def main() -> int:
     if len(sys.argv) in {6, 8} and sys.argv[1] == "--console-task":
-        sys.exit(console_task(*sys.argv[2:]))
+        return console_task(*sys.argv[2:])
     if len(sys.argv) != 1:
-        sys.exit("Usage: python desktop_gui.py")
+        print("Usage: python desktop_gui.py", file=sys.stderr)
+        return 2
     Desktop().mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
