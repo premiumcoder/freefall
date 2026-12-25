@@ -45,7 +45,7 @@ def voice_choice(backend: str, language: str, profile: ModelProfile | None,
 
 
 async def record_pcm(stop: Event, chunks: AsyncIterator[tuple[bytes, int]] | None = None,
-                     *, limit_seconds: float = MAX_SECONDS) -> bytes:
+                     *, limit_seconds: float = MAX_SECONDS, on_chunk=None) -> bytes:
     """Collect at most 15 s of mono PCM16 from the original microphone source.
 
     No buffering to a file. Stop and timeout close the upstream generator
@@ -81,6 +81,8 @@ async def record_pcm(stop: Event, chunks: AsyncIterator[tuple[bytes, int]] | Non
                 pending = None
             if rate != RATE or len(chunk) % 2:
                 raise ValueError("Microphone must provide 16 kHz mono PCM16.")
+            if on_chunk is not None:
+                on_chunk(chunk)
             audio.extend(chunk[:cap - len(audio)])
         return bytes(audio)
     finally:

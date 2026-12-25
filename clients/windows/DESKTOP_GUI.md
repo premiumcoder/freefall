@@ -14,6 +14,23 @@ If it is missing, install English Speech in Windows language settings or
 choose another service. No administrator access or policy changes are needed
 for this app. Dictate text still provides a separate editable transcript.
 
+**Test mic** shows signal level for three seconds on the default recording
+device. Nothing is sent or executed. The F8 indicator shows the level and
+elapsed time. With English speech enabled, say “Can you hear me?” or “Did
+you hear my voice?” for a visual acknowledgement. Audio levels indicate
+sound, not a successful transcription.
+
+If Windows Speech struggles with a phrase, select **open notepad** or
+**open calculator** in the setup dialog. Click **Teach phrase**, say a short
+distinct phrase once, then **Record again** and say it once more. After
+the samples match, **Enable F8**. Hold F8 and repeat the phrase to open
+that app. One learned command at a time, in memory only until disabled or
+closed. The matcher compares spectral patterns, so similar sounds can
+trigger the command. This is not identity verification. Unmatched phrases
+go to the Windows English recognizer as usual. No speech examples are
+saved in the installer, user files, or logs. Switching service discards
+the learned command.
+
 | Where to speak | Supported commands |
 | --- | --- |
 | Any regular desktop window | Open calculator, open Notepad, volume up, volume down |
@@ -30,7 +47,7 @@ and fixed Windows input events or two fixed Windows system applications.
 They do not use the background planner, capture the screen, execute arbitrary
 text, perform clicks or send messages. Speech recognition can mishear you.
 A sent shortcut is not confirmation that the application handled it.
-The maximum hold is 8 seconds. An expired, unrecognized or unsupported
+The maximum hold is 15 seconds. An expired, unrecognized or unsupported
 request is discarded. Changing model or quitting disarms F8.
 
 For Burmese choose **Local Whisper** with your own multilingual server on
@@ -234,7 +251,7 @@ recognition accuracy, hosted request credentials, visible Windows GUI and
 Windows native installer still need testing.
 
 
-## LINN AI Assistant Beta 0.4.0 — Windows x64 installer
+## LINN AI Assistant Beta 0.5.0 — Windows x64 installer
 
 This is a separate **opt-in** installer recipe, not an upstream Freefall
 release or a signed production build. It retains the upstream build's pinned
@@ -264,15 +281,15 @@ Build from the fork on a Windows x64 developer machine (full official x64 CPytho
 Rust and .NET build prerequisites from the original Windows README):
 
 ```powershell
-pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.4.0 -LinnBeta
+pwsh clients/windows/packaging/build-msi.ps1 -HostPython python -Version 0.5.0 -LinnBeta
 ```
 
 Expected output after a successful build:
-`clients/windows/packaging/out/LINN-AI-Assistant-0.4.0-x64.msi`.
+`clients/windows/packaging/out/LINN-AI-Assistant-0.5.0-x64.msi`.
 On a **disposable clean Windows runner only**, validate with:
 
 ```powershell
-pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.4.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.4.0-x64.msi
+pwsh clients/windows/packaging/check-linn-beta.ps1 -Version 0.5.0 -Msi clients/windows/packaging/out/LINN-AI-Assistant-0.5.0-x64.msi
 ```
 
 The check installs the MSI, verifies Apps & features, Start menu target,

@@ -138,6 +138,46 @@ class VoiceControlTests(unittest.TestCase):
             with self.assertRaises(vc.TalkError):
                 vc.windows_speech(PCM)
 
+    def test_mic_questions_never_send_input(self):
+        with patch("voice_control.execute") as act:
+            for word in ("Hi!", "Testing", "Did you hear my voice?", "Can you hear me?", "ကြားလား။"):
+                turn = new_turn()
+                turn.release()
+                self.assertEqual(turn.dispatch(word), "mic check")
+            act.assert_not_called()
+
+    def test_local_training_limited_to_two_examples_and_one_action(self):
+        from command_audio import features, learned_pair, taught_match, level, prepare
+        from array import array
+        import math
+        def sample(frequency, volume):
+            return array("h", (int(volume*math.sin(i*frequency/16000*math.tau))
+                               for i in range(10000))).tobytes()
+        a = sample(550, 2400)
+        b = sample(550, 850)
+        pair = learned_pair(features(a), features(b))
+        self.assertTrue(pair)
+        self.assertTrue(taught_match(b, pair))
+        self.assertFalse(taught_match(sample(3900, 1600), pair))
+        self.assertFalse(taught_match(bytes(32000), pair))
+        self.assertIsNone(learned_pair(features(a), ()))
+        self.assertEqual(level(bytes(960)), 0)
+        self.assertGreater(level(b), 0)
+        improved = array("h", prepare(b))
+        self.assertGreater(max(improved), 850)
+        self.assertEqual(improved[-100:], array("h", [0]*100))
+        turn = new_turn()
+        turn.shortcut = ("open notepad", pair)
+        turn.release()
+        with patch("voice_control.record_pcm", new_callable=AsyncMock, return_value=b), \
+                patch("voice_control.windows_speech") as speech, patch("voice_control.execute") as act:
+            turn.record()
+            kind, (which, name) = turn.events.get_nowait()
+            self.assertEqual((kind, which), ("talk", turn))
+            self.assertEqual(turn.dispatch(name), "open notepad")
+            act.assert_called_once_with("open notepad", TARGET)
+            speech.assert_not_called()
+
     @unittest.skipUnless(sys.platform == "win32", "Windows English recognizer")
     def test_windows_speech_grammar_and_in_memory_audio(self):
         self.assertEqual(ctypes.sizeof(vc.Input), 40)
@@ -165,7 +205,14 @@ class VoiceControlTests(unittest.TestCase):
                                  "-NoProfile", "-NonInteractive", "-Command", script],
                                 capture_output=True, timeout=20, check=True)
         pcm = base64.b64decode(result.stdout.strip()) + bytes(32000)
-        self.assertEqual(vc.windows_speech(pcm), "open calculator")
+        from command_audio import prepare
+        self.assertEqual(vc.windows_speech(prepare(pcm)), "open calculator")
+        for phrase in ("open notepad", "can you hear me"):
+            result = subprocess.run([str(vc.system_folder() / "WindowsPowerShell/v1.0/powershell.exe"),
+                                     "-NoProfile", "-NonInteractive", "-Command",
+                                     script.replace("open calculator", phrase)],
+                                    capture_output=True, timeout=20, check=True)
+            self.assertEqual(vc.windows_speech(prepare(base64.b64decode(result.stdout.strip()))), phrase)
 
 
 if __name__ == "__main__":

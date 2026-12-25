@@ -1,7 +1,7 @@
 # LINN AI Assistant — Windows Beta အသုံးပြုရန်
 
 Freefall မူရင်း Rust Windows client နှင့် Python brain ကို အခြေခံထားသည့်
-LINN AI Assistant 0.4.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
+LINN AI Assistant 0.5.0 Beta ဖြစ်သည်။ မူရင်း Freefall ကို uninstall
 လုပ်ရန်မလိုပါ။ LINN Beta တွင် သီးခြား Start menu entry နှင့် install
 directory ရှိသည်။
 
@@ -11,7 +11,7 @@ directory ရှိသည်။
 - **Beta 0.2.0** မှစပြီး Python၊ Tcl/Tk၊ Python Launcher နှင့် microphone
   package များကို သီးသန့်တပ်ဆင်ရန် မလိုပါ။ MSI တွင် ကိုယ်ပိုင် Python runtime၊
   Tcl/Tk နှင့် အသံဖမ်းရန် လိုအပ်သည့် library များ ပါဝင်သည်။
-- Beta 0.1.0၊ 0.2.0 သို့မဟုတ် 0.3.0 ကို အသုံးပြုနေပါက app ကို ပိတ်ပြီး 0.4.0 MSI ကို တပ်ဆင်ပါ။
+- Beta 0.1.0၊ 0.2.0၊ 0.3.0 သို့မဟုတ် 0.4.0 ကို အသုံးပြုနေပါက app ကို ပိတ်ပြီး 0.5.0 MSI ကို တပ်ဆင်ပါ။
   0.1.0 အတွက် Python 3.13 x64 နှင့် Tk သီးခြား လိုအပ်သည်။
 
 Internet သို့မဟုတ် API key မလိုဘဲ offline test mode ကို စမ်းနိုင်သည်။
@@ -21,14 +21,14 @@ Internet သို့မဟုတ် API key မလိုဘဲ offline test mod
 
 1. [LINN Windows Beta Actions](https://github.com/premiumcoder/freefall/actions/workflows/linn-windows-beta.yml)
    တွင် `myanmar-windows` branch ၏ **Success** ဖြစ်သည့် run ကိုသာ ရွေးပါ။
-2. Artifacts မှ `LINN-AI-Assistant-0.4.0-Windows-x64` ကို download လုပ်ပြီး
+2. Artifacts မှ `LINN-AI-Assistant-0.5.0-Windows-x64` ကို download လုပ်ပြီး
    ZIP ကို ဖြည်ပါ။ GitHub sign-in လိုအပ်နိုင်သည်။ Artifact သက်တမ်း 14 ရက်။
 3. MSI နှင့်အတူ SHA-256 checksum ဖိုင် ပါဝင်သည်။ PowerShell တွင် MSI ဖိုင်
    ရှိသော folder ကို ဖွင့်ပြီး checksum ကို နှိုင်းစစ်ပါ။
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.4.0-x64.msi
-Get-Content .\LINN-AI-Assistant-0.4.0-x64.msi.sha256
+Get-FileHash -Algorithm SHA256 .\LINN-AI-Assistant-0.5.0-x64.msi
+Get-Content .\LINN-AI-Assistant-0.5.0-x64.msi.sha256
 ```
 
 Hash နှစ်ခု မတူပါက install မလုပ်ပါနှင့်။ Beta သည် code signing မပြုလုပ်ရသေးသဖြင့်
@@ -68,9 +68,13 @@ disclosure ကို ဖတ်ပါ။ အဆင်ပြေမှသာ **Run 
 ## ၅။ အသံနဲ့ PC ကို တိုက်ရိုက်ထိန်းရန်
 
 1. **Voice control → Windows Speech · English (offline) → Enable F8** ကို နှိပ်ပါ။ Windows English Speech recognizer ရှိရပါမည်။ API key မလိုပါ။
-2. **F8** ကို ဖိထားပါ။ Listening ပေါ်လာရင် **Open Calculator** ဟု ပြောပြီး F8 လွှတ်ပါ။ ၈ စက္ကန့်အတွင်း ပြောပါ။ Demo profile မှာပါ တကယ်လုပ်ပေးပါသည်။
+2. **F8** ကို ဖိထားပါ။ Listening ပေါ်လာရင် **Open Calculator** ဟု ပြောပြီး F8 လွှတ်ပါ။ ၁၅ စက္ကန့်အတွင်း ပြောပါ။ Demo profile မှာပါ တကယ်လုပ်ပေးပါသည်။
 3. Chrome သို့မဟုတ် Edge ကို ဖွင့်ပါ။ Mouse ကို စာမျက်နှာပေါ်ထားပြီး F8 ဖိ၍ **Scroll down** ဟုပြောပြီး လွှတ်ပါ။ လုပ်ဆောင်ချိန်အထိ ထို window ကို ဖွင့်ထားပါ။ App ရွေးထားသည့် စာရိုက်အကွက်နှင့် သီးခြားဖြစ်သည်။
 4. ဖျက်သိမ်းရန် အသံသွင်းနေစဉ် သို့မဟုတ် အသံစိစစ်နေစဉ် **Esc** နှိပ်ပါ။ ပိတ်ရန် **F8 on · Disable** နှိပ်ပါ သို့မဟုတ် F8 ဖိပြီး **Stop listening** ပြောပါ။
+
+**Test mic** ကို နှိပ်ပြီး ၃ စက္ကန့်အတွင်း စကားပြောပါ။ အသံအဝင်ကို စစ်ရုံသာဖြစ်ပြီး မည်သည့်အမိန့်မှ မလုပ်ပါ။ F8 ဖွင့်ထားလျှင် “Can you hear me?” ပြောပြီး စာဖြင့်တုံ့ပြန်မှုကို ကြည့်နိုင်သည်။
+
+**Open Notepad ကို မမှတ်မိလျှင်** Voice control ထဲတွင် Windows Speech နှင့် **open notepad** ကိုရွေးပါ။ **Teach phrase** နှိပ်ပြီး ပြောနေကျ စကားတိုတစ်ခုကို တစ်ကြိမ်ပြောပါ။ **Record again** နှိပ်ပြီး တူညီသောစကားကို ထပ်ပြောပါ။ Learned ပြလျှင် **Enable F8** နှိပ်ပါ။ F8 ဖိပြီး ထိုစကားကို ပြောကာ လွှတ်ပါ။ အသံဆင်တူလျှင် မှားပြီး ဖွင့်နိုင်သဖြင့် သီးခြားစကားလုံးကို သုံးပါ။ တစ်ကြိမ်လျှင် Notepad သို့မဟုတ် Calculator အတွက် တစ်ခုသာ သင်ပေးနိုင်သည်။ အသံပုံစံကို app ပိတ်ချိန် သို့မဟုတ် F8 ပိတ်ချိန်အထိသာ မှတ်ထားသည်။
 
 | နေရာ | အမိန့် |
 |---|---|

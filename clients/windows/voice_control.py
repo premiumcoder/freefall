@@ -16,6 +16,7 @@ import unicodedata
 import wave
 
 from brain_settings import clean_environment
+from command_audio import prepare, level, taught_match
 from voice_input import RATE, VoiceChoice, record_pcm, transcribe_pcm, validate_recording
 from windows_shell import _api
 
@@ -32,6 +33,12 @@ CHORDS = {
 }
 SCROLL = {"scroll down": -360, "scroll up": 360}
 PHRASES = (*OPEN, *MEDIA, *CHORDS, *SCROLL, "stop listening", "cancel")
+CHECKS = ("testing", "hi", "hello", "can you hear me", "did you hear my voice",
+          "can you hear my voice", "microphone test", "mic check")
+VARIANTS = {"open note pad": "open notepad", "start notepad": "open notepad",
+            "start calculator": "open calculator", "launch notepad": "open notepad"}
+GRAMMAR = (*PHRASES, *CHECKS, *VARIANTS)
+HOLD_SECONDS = 15
 ALIASES = {
     "အသံတိုးပါ": "volume up", "အသံမြှင့်ပေးပါ": "volume up",
     "အသံလျှော့ပါ": "volume down", "အသံလျှော့ပေးပါ": "volume down",
@@ -67,6 +74,9 @@ def command_for(text: str, name: str) -> str | None:
     if not text or len(text) > 160 or not text.isprintable():
         return None
     phrase = " ".join(unicodedata.normalize("NFC", text).casefold().split()).rstrip(".!။ ")
+    phrase = VARIANTS.get(phrase, phrase)
+    if phrase.rstrip("?") in CHECKS or phrase.replace(" ", "") in ("ကြားလား", "ကြားရလား", "ငါပြောတာကြားလား", "အသံကြားရလား"):
+        return "mic check"
     phrase = ALIASES.get(phrase.replace(" ", ""), phrase)
     if phrase == "stop listening" or is_stop(phrase):
         return "stop listening" if phrase != "cancel" else "cancel"
@@ -112,12 +122,16 @@ try {
     if (!$raw) { [Console]::WriteLine('ready'); exit 0 }
     $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($raw))
     $engine.SetInputToWaveStream($stream)
+    $engine.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(850)
+    $engine.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(1000)
     $result = $engine.Recognize()
-    if ($null -eq $result -or $result.Confidence -lt 0.70) { exit 21 }
-    if ($null -ne $engine.Recognize()) { exit 21 }
+    if ($null -eq $result) { exit 21 }
+    if ($result.Confidence -lt 0.70) { exit 22 }
+    $second = $engine.Recognize()
+    if ($null -ne $second -and ($second.Text -ne $result.Text -or $second.Confidence -lt 0.70 -or $null -ne $engine.Recognize())) { exit 23 }
     [Console]::WriteLine($result.Text)
 } finally { $engine.Dispose() }
-""".replace("__PHRASES__", ",".join("'" + p + "'" for p in PHRASES))
+""".replace("__PHRASES__", ",".join("'" + p + "'" for p in GRAMMAR))
 
 
 def windows_speech(pcm=None):
@@ -137,8 +151,12 @@ def windows_speech(pcm=None):
     if result.returncode == 20:
         raise TalkError("English speech recognizer missing. Install English Speech in Windows language options or use Local Whisper.")
     if result.returncode == 21:
-        raise TalkError("Unclear speech. Hold F8 and say one short command.")
-    if result.returncode or word not in (("ready",) if pcm is None else PHRASES):
+        raise TalkError("Audio detected. No phrase matched. Try Teach phrase.")
+    if result.returncode == 22:
+        raise TalkError("Audio detected. Low confidence. Try Teach phrase.")
+    if result.returncode == 23:
+        raise TalkError("Several phrases heard. Say just one command.")
+    if result.returncode or word not in (("ready",) if pcm is None else GRAMMAR):
         raise TalkError("Windows Speech unavailable. Check the English speech pack or choose Local Whisper.")
     return word
 
@@ -193,7 +211,7 @@ def input_batch(command):
 
 
 def execute(command, target):
-    if not target or command_for(command, target.name) != command or command in ("stop listening", "cancel"):
+    if not target or command_for(command, target.name) != command or command in ("stop listening", "cancel", "mic check"):
         raise TalkError("Unsupported command or app. Try Chrome, Edge or Notepad.")
     user = c.WinDLL("user32")
     if command in SCROLL:
@@ -223,6 +241,11 @@ class Utterance:
         self.released = False
         self.started = time.monotonic()
         self.sent = False
+        self.volume = 0
+        self.shortcut = None
+
+    def meter(self, chunk):
+        self.volume = max(level(chunk), self.volume - 1)
 
     def cancel(self):
         self.cancelled.set()
@@ -234,10 +257,10 @@ class Utterance:
 
     def record(self):
         try:
-            pcm = asyncio.run(record_pcm(self.stop, limit_seconds=8))
+            pcm = asyncio.run(record_pcm(self.stop, limit_seconds=HOLD_SECONDS, on_chunk=self.meter))
             if self.cancelled.is_set():
                 return
-            if not self.released or time.monotonic() - self.started > 8.5:
+            if not self.released or time.monotonic() - self.started > HOLD_SECONDS + .5:
                 raise TalkError("Time limit reached. Release F8 and try a shorter command.")
             try:
                 validate_recording(pcm)
@@ -246,7 +269,10 @@ class Utterance:
             if self.cancelled.is_set():
                 return
             if self.choice.backend == WINDOWS:
-                phrase = windows_speech(pcm)
+                if self.shortcut and taught_match(pcm, self.shortcut[1]):
+                    phrase = self.shortcut[0]
+                else:
+                    phrase = windows_speech(prepare(pcm))
             else:
                 phrase = asyncio.run(asyncio.wait_for(transcribe_pcm(pcm, self.choice), 20))
             if not self.cancelled.is_set():
@@ -259,11 +285,11 @@ class Utterance:
             self.events.put(("talk_end", self))
 
     def dispatch(self, phrase):
-        if self.sent or self.cancelled.is_set() or not self.released or time.monotonic() - self.started > 30:
+        if self.sent or self.cancelled.is_set() or not self.released or time.monotonic() - self.started > HOLD_SECONDS + 22:
             raise TalkError("Cancelled or expired.")
         self.sent = True
         cmd = command_for(phrase, self.target.name)
-        if cmd in ("stop listening", "cancel"):
+        if cmd in ("stop listening", "cancel", "mic check"):
             return cmd
         if not cmd:
             raise TalkError("Unknown command or unsupported window. No action sent.")

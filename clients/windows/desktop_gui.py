@@ -443,7 +443,7 @@ class Desktop(tk.Tk):
 
     def _about(self) -> None:
         messagebox.showinfo("About LINN AI Assistant",
-                            "LINN AI Assistant — Windows Beta 0.4.0\n"
+                            "LINN AI Assistant — Windows Beta 0.5.0\n"
                             "Based on Freefall (MIT license).\n\n"
                             "Start with Check connection, then Fixture preview. "
                             "Select a screenshot-capable model for real dry-runs. "
