@@ -122,13 +122,10 @@ try {
     if (!$raw) { [Console]::WriteLine('ready'); exit 0 }
     $stream = [IO.MemoryStream]::new([Convert]::FromBase64String($raw))
     $engine.SetInputToWaveStream($stream)
-    $engine.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(850)
-    $engine.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(1000)
     $result = $engine.Recognize()
     if ($null -eq $result) { exit 21 }
     if ($result.Confidence -lt 0.70) { exit 22 }
-    $second = $engine.Recognize()
-    if ($null -ne $second -and ($second.Text -ne $result.Text -or $second.Confidence -lt 0.70 -or $null -ne $engine.Recognize())) { exit 23 }
+    if ($null -ne $engine.Recognize()) { exit 23 }
     [Console]::WriteLine($result.Text)
 } finally { $engine.Dispose() }
 """.replace("__PHRASES__", ",".join("'" + p + "'" for p in GRAMMAR))

@@ -39,7 +39,10 @@ def prepare(pcm):
     peak = max(map(abs, data))
     gain = max(1, min(8, 22000 / peak))
     samples = array.array("h", (int(x*gain) for x in data))
-    return bytes(4800) + samples.tobytes() + bytes(22400)
+    # A second recognition pass checks for extra commands. Leave enough
+    # trailing silence for Windows to finalize the first pass before EOF.
+    conditioned = bytes(4800) + samples.tobytes() + bytes(41600)
+    return conditioned if len(conditioned) <= 30*RATE else pcm
 
 
 def features(pcm):

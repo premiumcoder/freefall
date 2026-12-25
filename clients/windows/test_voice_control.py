@@ -181,6 +181,17 @@ class VoiceControlTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Windows English recognizer")
     def test_windows_speech_grammar_and_in_memory_audio(self):
         self.assertEqual(ctypes.sizeof(vc.Input), 40)
+        # Only this synthetic test sends fixed, generated audio. Include
+        # diagnostics here, never in the user's microphone session.
+        actual_run = subprocess.run
+        def synthetic_run(*args, **kwargs):
+            rc = actual_run(*args, **kwargs)
+            if rc.returncode:
+                print("Synthetic speech status", rc.returncode, rc.stderr[:900])
+            return rc
+        diagnostics = patch("voice_control.subprocess.run", side_effect=synthetic_run)
+        diagnostics.start()
+        self.addCleanup(diagnostics.stop)
         try:
             self.assertEqual(vc.windows_speech(), "ready")
         except vc.TalkError as exc:
